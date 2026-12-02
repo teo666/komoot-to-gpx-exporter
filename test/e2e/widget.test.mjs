@@ -96,6 +96,37 @@ describe("widget on komoot.com", () => {
     await waitForStatus(page, /Lucca|984826729/, 3000);
   });
 
+  test("settings: waypoints off, estimated times on", async () => {
+    const page = browser.context.pages()[0];
+    await page.goto(TOURS.planned.url, { waitUntil: "domcontentloaded" });
+    await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "#komoot-gpx-export-view-settings").waitFor();
+    assert.equal(await widget(page, "#komoot-gpx-export-tabs").isHidden(), true);
+    if (process.env.SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.SCREENSHOTS}/settings.png` });
+    }
+
+    await widget(page, "[data-setting='includeWaypoints']").uncheck();
+    await widget(page, "[data-setting='timesForPlanned']").check();
+    const stored = await browser.worker.evaluate(() => chrome.storage.local.get("komootGpxSettings"));
+    assert.deepEqual(stored.komootGpxSettings, { includeWaypoints: false, timesForPlanned: true });
+
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-download").first().click();
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assert.ok(!download.text.includes("<wpt"), "no waypoints when disabled");
+    assertContains(download.text, /<trkpt [^>]+><ele>[^<]+<\/ele><time>2022-11-24T21:54:46\.449Z<\/time><\/trkpt>/);
+
+    // Back to the defaults for the next tests.
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "[data-setting='includeWaypoints']").check();
+    await widget(page, "[data-setting='timesForPlanned']").uncheck();
+    await widget(page, "#komoot-gpx-export-settings").click();
+  });
+
   test("adds a smart tour by ID", async () => {
     const page = browser.context.pages()[0];
     await widget(page, "#komoot-gpx-export-by-id").click();

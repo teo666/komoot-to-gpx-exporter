@@ -254,5 +254,29 @@
   "statusExtensionReloaded": {
     "message": "Extension updated: reload this page to keep using it.",
     "description": "Shown by an old copy of the widget after the extension was reloaded or updated"
+  },
+  "settingsButton": {
+    "message": "Export settings",
+    "description": "Tooltip and label of the settings (gear) button"
+  },
+  "settingsTitle": {
+    "message": "Export settings",
+    "description": "Heading of the settings view"
+  },
+  "settingWaypointsLabel": {
+    "message": "Highlights as waypoints",
+    "description": "Setting: add highlights and POIs as waypoints"
+  },
+  "settingWaypointsHint": {
+    "message": "Add the tour’s highlights and points of interest to the file.",
+    "description": "Explanation of the waypoints setting"
+  },
+  "settingTimesLabel": {
+    "message": "Times for planned tours",
+    "description": "Setting: add estimated times to planned tours"
+  },
+  "settingTimesHint": {
+    "message": "Add Komoot’s estimated times to planned tours. Some apps then treat the file as a completed activity. Recorded tours always keep their real times.",
+    "description": "Explanation of the planned-tour times setting"
   }
 }

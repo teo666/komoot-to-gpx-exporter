@@ -254,5 +254,29 @@
   "statusExtensionReloaded": {
     "message": "Estensione aggiornata: ricarica la pagina per continuare a usarla.",
     "description": "Shown by an old copy of the widget after the extension was reloaded or updated"
+  },
+  "settingsButton": {
+    "message": "Impostazioni di esportazione",
+    "description": "Tooltip and label of the settings (gear) button"
+  },
+  "settingsTitle": {
+    "message": "Impostazioni di esportazione",
+    "description": "Heading of the settings view"
+  },
+  "settingWaypointsLabel": {
+    "message": "Highlight come waypoint",
+    "description": "Setting: add highlights and POIs as waypoints"
+  },
+  "settingWaypointsHint": {
+    "message": "Aggiunge al file gli highlight e i punti di interesse del tour.",
+    "description": "Explanation of the waypoints setting"
+  },
+  "settingTimesLabel": {
+    "message": "Orari per i tour pianificati",
+    "description": "Setting: add estimated times to planned tours"
+  },
+  "settingTimesHint": {
+    "message": "Aggiunge ai tour pianificati gli orari stimati da Komoot. Alcune app trattano poi il file come un’attività svolta. I tour registrati mantengono sempre gli orari reali.",
+    "description": "Explanation of the planned-tour times setting"
   }
 }
