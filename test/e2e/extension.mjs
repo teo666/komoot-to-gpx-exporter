@@ -48,6 +48,17 @@ export async function launchWithExtension() {
 
   const extensionId = new URL(worker.url()).host;
 
+  // Playwright saves downloads under GUID names: record the file names the
+  // extension asks for.
+  await worker.evaluate(() => {
+    const original = chrome.downloads.download.bind(chrome.downloads);
+    self.__requestedFileNames = [];
+    chrome.downloads.download = (options, ...rest) => {
+      self.__requestedFileNames.push(options.filename);
+      return original(options, ...rest);
+    };
+  });
+
   return {
     context,
     extensionId,
@@ -161,12 +172,10 @@ export async function waitForDownloads(downloadsDir, known, count = 1, timeout =
 }
 
 /**
- * Returns the names of the downloads recorded by chrome.downloads.
+ * Returns the file names the extension passed to chrome.downloads.download.
  * @param {import("playwright").Worker} worker - The extension service worker.
+ * @returns {Promise<Array<string>>}
  */
 export async function downloadedFileNames(worker) {
-  return worker.evaluate(async () => {
-    const items = await chrome.downloads.search({ orderBy: ["startTime"] });
-    return items.map((item) => item.filename.split(/[\\/]/).pop());
-  });
+  return worker.evaluate(() => self.__requestedFileNames || []);
 }

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import {
   TOURS,
+  downloadedFileNames,
   expandWidget,
   launchWithExtension,
   openKomoot,
@@ -70,6 +71,9 @@ describe("widget on komoot.com", () => {
     const [download] = await waitForDownloads(browser.downloadsDir, seen);
     assertContains(download.text, /<trkpt lat="48\.722289" lon="13\.643652"><ele>601\.1<\/ele><time>2026-10-27T07:50:06\.000Z<\/time><\/trkpt>/);
     assertContains(download.text, /<time>2026-10-27T12:30:45\.000Z<\/time><\/trkpt><\/trkseg>/);
+    // Emoji and dashes survive in the file name.
+    const names = await downloadedFileNames(browser.worker);
+    assert.ok(names.includes("🪨 Adalbert Stifter Bike Trail gravel loop – BAVARIAN FOREST.gpx"), names.join(" | "));
     await page.goto(TOURS.planned.url, { waitUntil: "domcontentloaded" });
     await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
   });
