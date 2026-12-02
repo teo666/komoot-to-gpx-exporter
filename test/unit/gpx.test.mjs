@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { buildGpx, escapeXml, normalizeTrackPoints, toIsoTime } from "../../src/lib/gpx.js";
+import { buildGpx, escapeXml, normalizeTrackPoints, offsetTime } from "../../src/lib/gpx.js";
+import { readStartTime } from "../../src/lib/tour.js";
 import { fixture, hasXmllint, xmllint } from "./helpers.mjs";
 
 describe("normalizeTrackPoints", () => {
@@ -14,7 +15,7 @@ describe("normalizeTrackPoints", () => {
     ]), [
       { lat: 1, lng: 2, ele: 3, time: null },
       { lat: 4, lng: 5, ele: null, time: null },
-      { lat: 6, lng: 7, ele: 0, time: null }
+      { lat: 6, lng: 7, ele: null, time: null }
     ]);
   });
 
@@ -26,16 +27,28 @@ describe("normalizeTrackPoints", () => {
   });
 });
 
-describe("toIsoTime", () => {
-  test("epoch seconds and milliseconds", () => {
-    assert.equal(toIsoTime(1700000000), "2023-11-14T22:13:20.000Z");
-    assert.equal(toIsoTime(1700000000000), "2023-11-14T22:13:20.000Z");
+describe("timestamps", () => {
+  test("offsetTime adds Komoot's millisecond offset to the start", () => {
+    const start = Date.parse("2026-10-27T07:50:06.000Z");
+    assert.equal(offsetTime(start, 0), "2026-10-27T07:50:06.000Z");
+    assert.equal(offsetTime(start, 1500), "2026-10-27T07:50:07.500Z");
+    assert.equal(offsetTime(null, 1500), null);
+    assert.equal(offsetTime(start, -1), null);
+    assert.equal(offsetTime(start, undefined), null);
+    assert.equal(offsetTime(start, "x"), null);
   });
 
-  test("rejects small and invalid values", () => {
-    assert.equal(toIsoTime(0), null);
-    assert.equal(toIsoTime(4078), null);
-    assert.equal(toIsoTime("x"), null);
+  test("no times without a start time (planned tours)", () => {
+    const points = normalizeTrackPoints(fixture("planned-coordinates").items);
+    assert.ok(points.every((point) => point.time === null));
+  });
+
+  test("recorded tour: first point at `date`, last at `date + duration`", () => {
+    const metadata = fixture("recorded-tour");
+    const points = normalizeTrackPoints(fixture("recorded-coordinates").items, { startTime: readStartTime(metadata) });
+    assert.equal(points[0].time, "2026-10-27T07:50:06.000Z");
+    assert.equal(points.at(-1).time, new Date(Date.parse(metadata.date) + metadata.duration * 1000).toISOString());
+    assert.ok(points.every((point, index) => index === 0 || point.time >= points[index - 1].time));
   });
 });
 
@@ -66,6 +79,18 @@ describe("buildGpx", () => {
 
   test("is valid against the GPX 1.1 schema", { skip: !hasXmllint && "xmllint not installed" }, () => {
     const result = xmllint(gpx, "gpx11.xsd");
+    assert.ok(result.ok, result.output);
+  });
+
+  test("recorded tour with times is valid against the schema", { skip: !hasXmllint && "xmllint not installed" }, () => {
+    const metadata = fixture("recorded-tour");
+    const recorded = buildGpx({
+      name: metadata.name,
+      trackPoints: normalizeTrackPoints(fixture("recorded-coordinates").items, { startTime: readStartTime(metadata) }),
+      sourceUrl: "https://www.komoot.com/tour/3368123274"
+    });
+    assert.ok(recorded.includes('<ele>601.1</ele><time>2026-10-27T07:50:06.000Z</time>'));
+    const result = xmllint(recorded, "gpx11.xsd");
     assert.ok(result.ok, result.output);
   });
 });

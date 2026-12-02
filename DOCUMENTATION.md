@@ -112,7 +112,8 @@ The extension centralizes the Komoot API version in a constant `API_VERSION`. Th
 
 - **Namespace**: `http://www.topografix.com/GPX/1/1`
 - **Metadata**: Includes the tour name and the `sourceUrl` (the Komoot page where the track was found).
-- **Points**: Each `<trkpt>` includes `lat`, `lon`, and optionally `<ele>` (elevation) and `<time>` if present in the source data.
+- **Points**: Each `<trkpt>` includes `lat`, `lon`, and optionally `<ele>` (elevation) and `<time>`.
+- **Times**: Komoot's `t` is an offset in milliseconds from the start of the tour (the last point's `t` equals `duration` × 1000), and the start is the metadata `date`. Recorded tours (`type: "tour_recorded"`) get `<time>` = `date + t`. Planned and smart tours only have Komoot's estimated times, which Strava or Garmin Connect would take for a real activity, so they get none by default. The type comes from `type` (`/tours/<id>/`) or from the JSON in `source` (`/discover_tours/<id>`).
 
 ### Robustness Features
 
