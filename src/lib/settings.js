@@ -9,12 +9,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Add Komoot's estimated times to planned and smart tours.
   timesForPlanned: false,
   // "Download all": one file per track, or one GPX with a track per tour.
-  downloadAllMode: "separate"
+  downloadAllMode: "separate",
+  // File format, see FORMATS in export.js.
+  format: "gpx-track"
 });
 
 // Allowed values of the settings that are a choice between options.
 export const SETTING_CHOICES = Object.freeze({
-  downloadAllMode: Object.freeze(["separate", "merged"])
+  downloadAllMode: Object.freeze(["separate", "merged"]),
+  format: Object.freeze(["gpx-track", "gpx-track-route", "tcx"])
 });
 
 /**

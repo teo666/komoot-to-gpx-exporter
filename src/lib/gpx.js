@@ -12,6 +12,8 @@ const DEFAULT_CREATOR = "Komoot GPX Export";
  * @param {Object} [options]
  * @param {string} [options.creator] - The `creator` attribute (app name and version).
  * @param {string} [options.name] - Document name (defaults to the tour name for a single tour).
+ * @param {boolean} [options.route=false] - Also write a <rte> through the planned via points,
+ *   for navigation devices that recompute the route (Garmin, Wahoo…).
  * @returns {string} The complete GPX XML document.
  */
 export function buildGpx(tours, options = {}) {
@@ -28,6 +30,7 @@ export function buildGpx(tours, options = {}) {
   ].join("");
 
   const waypoints = list.flatMap((tour) => tour.waypoints || []).map(waypointElement).join("");
+  const routes = options.route ? list.filter((tour) => tour.via?.length >= 2).map(routeElement).join("") : "";
   const tracks = list.map(trackElement).join("");
 
   return [
@@ -35,6 +38,7 @@ export function buildGpx(tours, options = {}) {
     `<gpx version="1.1" creator="${escapeXml(options.creator || DEFAULT_CREATOR)}" xmlns="http://www.topografix.com/GPX/1/1">`,
     `<metadata>${metadata}</metadata>`,
     waypoints,
+    routes,
     tracks,
     "</gpx>"
   ].join("");
@@ -58,6 +62,26 @@ function trackElement(tour) {
     optionalElement("type", tour.sport),
     `<trkseg>${points}</trkseg>`,
     "</trk>"
+  ].join("");
+}
+
+/**
+ * One <rte> through the planned start, via points and end.
+ * @param {Object} tour - A tour model with `via` points.
+ * @returns {string}
+ */
+function routeElement(tour) {
+  const points = tour.via
+    .map((point) => `<rtept lat="${point.lat}" lon="${point.lng}">${optionalElement("ele", point.ele)}</rtept>`)
+    .join("");
+
+  return [
+    "<rte>",
+    element("name", tour.name),
+    tour.url ? linkElement(tour.url) : "",
+    optionalElement("type", tour.sport),
+    points,
+    "</rte>"
   ].join("");
 }
 

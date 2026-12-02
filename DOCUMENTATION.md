@@ -121,6 +121,16 @@ The extension centralizes the Komoot API version in a constant `API_VERSION`. Th
 - **Points**: Each `<trkpt>` includes `lat`, `lon`, and optionally `<ele>` (elevation) and `<time>`.
 - **Times**: Komoot's `t` is an offset in milliseconds from the start of the tour (the last point's `t` equals `duration` × 1000), and the start is the metadata `date`. Recorded tours (`type: "tour_recorded"`) get `<time>` = `date + t`. Planned and smart tours only have Komoot's estimated times, which Strava or Garmin Connect would take for a real activity, so they get none by default. The type comes from `type` (`/tours/<id>/`) or from the JSON in `source` (`/discover_tours/<id>`).
 
+### Formats
+
+`renderExport` (`src/lib/export.js`) renders tour models in the format chosen in the settings:
+
+- **GPX – track** (default): as described above.
+- **GPX – track + route**: adds a `<rte>` (between the waypoints and the track) through the planned start, via points and end, read from the metadata `path` (`[{index, location}]`, elevation taken from the track point at `index`). Navigation devices (Garmin, Wahoo…) recompute a route from these points. Recorded tours have no `path`, so they get no route.
+- **TCX – Garmin course** (`src/lib/tcx.js`): one `<Course>` per tour with a lap (total time and distance, begin/end), a track whose points carry the cumulative `DistanceMeters`, and the highlights/POIs as `<CoursePoint>` (type `Generic`, at the time of the closest track point). TCX requires a time on every point: recorded tours keep their real times; otherwise times are spread by distance over the tour duration from the moment of export. Course names are cut to 15 characters and course point names to 10, as the schema requires; the full name goes into `<Notes>`.
+
+All three are validated in the unit tests against the official XSDs (GPX 1.1, TCX v2).
+
 ### Robustness Features
 
 - **Logging**: `logDebug` (console.debug) is used for expected situations such as payloads without a coordinates link or a failed name lookup; `logWarn` is reserved for real failures (script injection, storage, downloads), because Chrome lists every content-script `console.warn` on the extension's Errors page.
