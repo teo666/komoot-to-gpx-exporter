@@ -1,83 +1,129 @@
-// GPX 1.1 generation from Komoot coordinates.
+// GPX 1.1 serialization of tour models (see buildTourModel in tour.js).
+// Element order follows the GPX 1.1 schema.
+
+import { formatTourSummary } from "./tour.js";
+
+export const GPX_MIME = "application/gpx+xml";
+const DEFAULT_CREATOR = "Komoot GPX Export";
 
 /**
- * Converts raw coordinate items from the Komoot API into normalized track
- * points with latitude, longitude, optional elevation and optional ISO time.
- * Komoot's `t` is an offset in milliseconds from the start of the tour, so
- * times are only computed when the start time is given.
- * Items with invalid lat/lng values are dropped.
- * @param {Array<Object>} items - Raw coordinate items ({lat, lng, alt, t}).
+ * Builds a GPX 1.1 document with one track per tour.
+ * @param {Object|Array<Object>} tours - One tour model or several.
  * @param {Object} [options]
- * @param {number|null} [options.startTime=null] - Tour start, in ms since the epoch.
- * @returns {Array<{lat: number, lng: number, ele: number|null, time: string|null}>}
+ * @param {string} [options.creator] - The `creator` attribute (app name and version).
+ * @param {string} [options.name] - Document name (defaults to the tour name for a single tour).
+ * @returns {string} The complete GPX XML document.
  */
-export function normalizeTrackPoints(items, options = {}) {
-  const startTime = Number.isFinite(options.startTime) ? options.startTime : null;
+export function buildGpx(tours, options = {}) {
+  const list = Array.isArray(tours) ? tours : [tours];
+  const single = list.length === 1 ? list[0] : null;
+  const name = options.name || single?.name || "Komoot tours";
 
-  return items
-    .map((item) => {
-      const lat = Number(item?.lat);
-      const lng = Number(item?.lng);
-      if (item?.lat == null || item?.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-        return null;
-      }
+  const metadata = [
+    element("name", name),
+    single ? optionalElement("desc", formatTourSummary(single)) : "",
+    single?.url ? linkElement(single.url) : "",
+    optionalElement("time", single?.time),
+    boundsElement(list.flatMap((tour) => tour.points))
+  ].join("");
 
-      const alt = item.alt == null ? NaN : Number(item.alt);
-      return {
-        lat,
-        lng,
-        ele: Number.isFinite(alt) ? alt : null,
-        time: offsetTime(startTime, item.t)
-      };
-    })
-    .filter(Boolean);
-}
-
-/**
- * Adds a Komoot time offset to the start of the tour.
- * @param {number|null} startTime - Tour start, in ms since the epoch.
- * @param {*} offset - Milliseconds from the start (`t`).
- * @returns {string|null} The ISO 8601 time, or null when unknown.
- */
-export function offsetTime(startTime, offset) {
-  const milliseconds = offset == null ? NaN : Number(offset);
-  if (startTime == null || !Number.isFinite(milliseconds) || milliseconds < 0) {
-    return null;
-  }
-
-  const date = new Date(startTime + milliseconds);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-/**
- * Builds a GPX 1.1 XML string from a track name, an array of track points,
- * and an optional source URL for the metadata link.
- * @param {Object} params
- * @param {string} params.name - The track/route name.
- * @param {Array<{lat: number, lng: number, ele: number|null, time: string|null}>} params.trackPoints - Ordered track points.
- * @param {string} params.sourceUrl - The originating Komoot page URL.
- * @returns {string} The complete GPX XML document as a string.
- */
-export function buildGpx({ name, trackPoints, sourceUrl }) {
-  const metadataName = escapeXml(name);
-  const escapedSourceUrl = escapeXml(sourceUrl);
-
-  const segments = trackPoints
-    .map((point) => {
-      const ele = point.ele == null ? "" : `<ele>${point.ele}</ele>`;
-      const time = point.time == null ? "" : `<time>${point.time}</time>`;
-
-      return `<trkpt lat="${point.lat}" lon="${point.lng}">${ele}${time}</trkpt>`;
-    })
-    .join("");
+  const waypoints = list.flatMap((tour) => tour.waypoints || []).map(waypointElement).join("");
+  const tracks = list.map(trackElement).join("");
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Komoot GPX Export" xmlns="http://www.topografix.com/GPX/1/1">',
-    `<metadata><name>${metadataName}</name><link href="${escapedSourceUrl}" /></metadata>`,
-    `<trk><name>${metadataName}</name><trkseg>${segments}</trkseg></trk>`,
-    '</gpx>'
+    `<gpx version="1.1" creator="${escapeXml(options.creator || DEFAULT_CREATOR)}" xmlns="http://www.topografix.com/GPX/1/1">`,
+    `<metadata>${metadata}</metadata>`,
+    waypoints,
+    tracks,
+    "</gpx>"
   ].join("");
+}
+
+/**
+ * One <trk> with a single segment.
+ * @param {Object} tour - A tour model.
+ * @returns {string}
+ */
+function trackElement(tour) {
+  const points = tour.points
+    .map((point) => `<trkpt lat="${point.lat}" lon="${point.lng}">${optionalElement("ele", point.ele)}${optionalElement("time", point.time)}</trkpt>`)
+    .join("");
+
+  return [
+    "<trk>",
+    element("name", tour.name),
+    optionalElement("desc", formatTourSummary(tour)),
+    tour.url ? linkElement(tour.url) : "",
+    optionalElement("type", tour.sport),
+    `<trkseg>${points}</trkseg>`,
+    "</trk>"
+  ].join("");
+}
+
+/**
+ * One <wpt> (highlights, points of interest).
+ * @param {{lat: number, lng: number, ele?: number|null, name?: string, desc?: string, type?: string}} waypoint
+ * @returns {string}
+ */
+function waypointElement(waypoint) {
+  return [
+    `<wpt lat="${waypoint.lat}" lon="${waypoint.lng}">`,
+    optionalElement("ele", waypoint.ele),
+    optionalElement("name", waypoint.name),
+    optionalElement("desc", waypoint.desc),
+    optionalElement("type", waypoint.type),
+    "</wpt>"
+  ].join("");
+}
+
+/**
+ * @param {string} href
+ * @returns {string} A <link> to the Komoot page.
+ */
+function linkElement(href) {
+  return `<link href="${escapeXml(href)}"><text>komoot</text></link>`;
+}
+
+/**
+ * @param {Array<{lat: number, lng: number}>} points
+ * @returns {string} The <bounds> of the points, or "" without points.
+ */
+function boundsElement(points) {
+  if (points.length === 0) {
+    return "";
+  }
+
+  let minLat = Infinity;
+  let minLon = Infinity;
+  let maxLat = -Infinity;
+  let maxLon = -Infinity;
+  for (const { lat, lng } of points) {
+    minLat = Math.min(minLat, lat);
+    maxLat = Math.max(maxLat, lat);
+    minLon = Math.min(minLon, lng);
+    maxLon = Math.max(maxLon, lng);
+  }
+
+  return `<bounds minlat="${minLat}" minlon="${minLon}" maxlat="${maxLat}" maxlon="${maxLon}"/>`;
+}
+
+/**
+ * @param {string} name
+ * @param {*} value
+ * @returns {string} The element with escaped text.
+ */
+function element(name, value) {
+  return `<${name}>${escapeXml(value)}</${name}>`;
+}
+
+/**
+ * @param {string} name
+ * @param {*} value
+ * @returns {string} The element, or "" when the value is null or empty.
+ */
+function optionalElement(name, value) {
+  return value == null || value === "" ? "" : element(name, value);
 }
 
 /**

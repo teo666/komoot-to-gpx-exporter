@@ -1,8 +1,8 @@
 import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
-import { buildGpx, normalizeTrackPoints } from "../lib/gpx.js";
+import { GPX_MIME, buildGpx } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
-import { readStartTime, readTourType, shouldIncludeTimes } from "../lib/tour.js";
+import { buildTourModel, normalizeTrackPoints } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
   extractDiscoverTourId,
@@ -1211,6 +1211,19 @@ import {
   }
 
   /**
+   * Name and version written as the `creator` of exported files.
+   * @returns {string} e.g. "Komoot GPX Export 0.2.2".
+   */
+  function getCreator() {
+    try {
+      const version = extensionApi?.runtime?.getManifest?.()?.version;
+      return version ? `Komoot GPX Export ${version}` : "Komoot GPX Export";
+    } catch (_error) {
+      return "Komoot GPX Export";
+    }
+  }
+
+  /**
    * Fetches track coordinates and optional metadata, builds a GPX file,
    * and triggers a download for the given track reference.
    * @param {Object} reference - Track reference containing coordinatesUrl, metadataUrl, name, tourId, and pageUrl.
@@ -1239,25 +1252,23 @@ import {
     }
 
     // Recorded tours get real timestamps (start + offset of each point).
-    const tourType = readTourType(metadataPayload);
-    const startTime = shouldIncludeTimes(tourType) ? readStartTime(metadataPayload) : null;
-    const trackPoints = normalizeTrackPoints(coordinatesPayload.items, { startTime });
-    if (trackPoints.length < 2) {
+    const referenceName = typeof reference.name === "string" ? reference.name.trim() : "";
+    const tour = buildTourModel({
+      reference,
+      items: coordinatesPayload.items,
+      metadata: metadataPayload,
+      name: referenceName
+    });
+    if (tour.points.length < 2) {
       throw new Error(t("errorNotEnoughPoints"));
     }
 
-    const metadataName = typeof metadataPayload?.name === "string" ? metadataPayload.name.trim() : "";
-    const referenceName = typeof reference.name === "string" ? reference.name.trim() : "";
-    const rawName = referenceName || metadataName || `komoot-tour-${reference.tourId || "track"}`;
-
-    const filename = buildFileName(rawName);
-    const gpx = buildGpx({
-      name: rawName,
-      trackPoints,
-      sourceUrl: reference.pageUrl || location.href
+    const rawName = tour.name;
+    const gpx = buildGpx([tour], { creator: getCreator() });
+    await triggerDownload(buildFileName(rawName), gpx, {
+      fallbackName: fallbackFileName(reference.tourId),
+      mime: GPX_MIME
     });
-
-    await triggerDownload(filename, gpx, { fallbackName: fallbackFileName(reference.tourId) });
 
     registerTrack({ ...reference, name: rawName }, { makeActive: true, addToList: false });
   }
