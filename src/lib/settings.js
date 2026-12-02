@@ -7,11 +7,15 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Add the tour's highlights and points of interest as waypoints.
   includeWaypoints: true,
   // Add Komoot's estimated times to planned and smart tours.
-  timesForPlanned: false
+  timesForPlanned: false,
+  // "Download all": one file per track, or one GPX with a track per tour.
+  downloadAllMode: "separate"
 });
 
 // Allowed values of the settings that are a choice between options.
-export const SETTING_CHOICES = Object.freeze({});
+export const SETTING_CHOICES = Object.freeze({
+  downloadAllMode: Object.freeze(["separate", "merged"])
+});
 
 /**
  * Returns a complete, valid settings object: unknown keys are dropped,

@@ -282,5 +282,29 @@
   "profileLabel": {
     "message": "Elevation profile: $1–$2 m",
     "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
+  },
+  "settingDownloadAllLabel": {
+    "message": "Download all",
+    "description": "Setting: what Download all produces"
+  },
+  "settingDownloadAllHint": {
+    "message": "One file per track, or a single GPX file with one track per tour.",
+    "description": "Explanation of the Download all setting"
+  },
+  "downloadAllSeparate": {
+    "message": "Separate files",
+    "description": "Download all option: separate files"
+  },
+  "downloadAllMerged": {
+    "message": "One GPX file",
+    "description": "Download all option: one merged GPX file"
+  },
+  "mergedFileTitle": {
+    "message": "Komoot – $1 tracks",
+    "description": "Name written inside a merged GPX file ($1 = number of tracks)"
+  },
+  "statusMergedPartial": {
+    "message": "One file with $1/$2 tracks, $3 failed.",
+    "description": "Status after a merged Download all where some tracks failed"
   }
 }

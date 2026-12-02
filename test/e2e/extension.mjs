@@ -80,10 +80,33 @@ export async function launchWithExtension() {
  */
 export async function openKomoot(context, url) {
   const page = context.pages()[0] || await context.newPage();
-  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await navigate(page, url);
   await dismissCookieBanner(page);
-  await page.locator("#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
   return page;
+}
+
+/**
+ * Loads a Komoot page and waits for the widget. Komoot's router may start
+ * its own navigation (e.g. after history.back()), which aborts page.goto:
+ * retry once in that case.
+ * @param {import("playwright").Page} page
+ * @param {string} url
+ */
+export async function navigate(page, url) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      break;
+    } catch (error) {
+      if (attempt > 0 || !/interrupted|ERR_ABORTED|frame was detached/i.test(String(error))) {
+        throw error;
+      }
+
+      await page.waitForLoadState("load").catch(() => {});
+    }
+  }
+
+  await page.locator("#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
 }
 
 /**
