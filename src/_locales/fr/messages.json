@@ -306,5 +306,33 @@
   "statusMergedPartial": {
     "message": "Un fichier avec $1/$2 traces, $3 en échec.",
     "description": "Status after a merged Download all where some tracks failed"
+  },
+  "addCollection": {
+    "message": "+ Ajouter toute la collection",
+    "description": "Button shown on collection pages"
+  },
+  "addCollectionTitle": {
+    "message": "Ajoute tous les itinéraires de cette collection à la liste",
+    "description": "Tooltip of the add collection button"
+  },
+  "statusCollectionLoading": {
+    "message": "Chargement de la collection…",
+    "description": "While the collection is being loaded"
+  },
+  "statusCollectionAdded": {
+    "message": "$1 itinéraires ajoutés depuis la collection.",
+    "description": "After adding a collection ($1 = number of tours)"
+  },
+  "statusCollectionTruncated": {
+    "message": "Les $1 premiers des $2 itinéraires ajoutés : la liste en contient au plus $3.",
+    "description": "After adding part of a collection ($1 added, $2 in the collection, $3 = saved list limit)"
+  },
+  "errorCollectionPrivate": {
+    "message": "Cette collection est privée ou n’existe pas.",
+    "description": "The collection cannot be read"
+  },
+  "errorCollectionEmpty": {
+    "message": "Cette collection ne contient aucun itinéraire.",
+    "description": "The collection contains no tours"
   }
 }

@@ -306,5 +306,33 @@
   "statusMergedPartial": {
     "message": "One file with $1/$2 tracks, $3 failed.",
     "description": "Status after a merged Download all where some tracks failed"
+  },
+  "addCollection": {
+    "message": "+ Add the whole collection",
+    "description": "Button shown on collection pages"
+  },
+  "addCollectionTitle": {
+    "message": "Add every tour of this collection to the saved list",
+    "description": "Tooltip of the add collection button"
+  },
+  "statusCollectionLoading": {
+    "message": "Loading the collection…",
+    "description": "While the collection is being loaded"
+  },
+  "statusCollectionAdded": {
+    "message": "Added $1 tours from the collection.",
+    "description": "After adding a collection ($1 = number of tours)"
+  },
+  "statusCollectionTruncated": {
+    "message": "Added the first $1 of $2 tours: the saved list holds at most $3.",
+    "description": "After adding part of a collection ($1 added, $2 in the collection, $3 = saved list limit)"
+  },
+  "errorCollectionPrivate": {
+    "message": "This collection is private or does not exist.",
+    "description": "The collection cannot be read"
+  },
+  "errorCollectionEmpty": {
+    "message": "This collection contains no tours.",
+    "description": "The collection contains no tours"
   }
 }

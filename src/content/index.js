@@ -1,3 +1,4 @@
+import { fetchCollectionTours, readPageCollection } from "../lib/collection.js";
 import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { GPX_MIME, buildGpx } from "../lib/gpx.js";
@@ -40,6 +41,7 @@ import {
   const SETTINGS_BUTTON_ID = "komoot-gpx-export-settings";
   const SETTINGS_VIEW_ID = "komoot-gpx-export-view-settings";
   const TABS_ID = "komoot-gpx-export-tabs";
+  const COLLECTION_BUTTON_ID = "komoot-gpx-export-collection";
   const MODAL_ID = "komoot-gpx-export-modal";
   const MODAL_INPUT_ID = "komoot-gpx-export-modal-input";
   const MODAL_ERROR_ID = "komoot-gpx-export-modal-error";
@@ -54,7 +56,7 @@ import {
   // URL changes arrive as events from page-hook.js; this slow poll is only a
   // safety net (and notices when the extension was reloaded).
   const URL_FALLBACK_POLL_MS = 5000;
-  const MAX_TRACKS = 40;
+  const MAX_TRACKS = 100;
   const MAX_DISCOVERED_CACHE = 200;
   const MAX_CONCURRENT_LOOKUPS = 3;
   const MAX_CACHED_PROFILES = 30;
@@ -160,6 +162,7 @@ import {
       return;
     }
 
+    updateCollectionButton();
     const pageTour = readPageTour();
     const key = pageTour ? `${pageTour.kind}:${pageTour.rawId}:${pageTour.shareToken || ""}` : null;
     if (key === state.pageTourKey) {
@@ -170,6 +173,84 @@ import {
     if (pageTour) {
       handleFocusedTour(pageTour);
     }
+  }
+
+  /**
+   * Shows the "Add collection" button on collection pages only.
+   */
+  function updateCollectionButton() {
+    const button = state.shadowRoot?.getElementById(COLLECTION_BUTTON_ID);
+    if (button) {
+      button.hidden = !readPageCollection(location.href);
+    }
+  }
+
+  /**
+   * Click handler of "Add collection": adds every tour of the collection
+   * shown on the page to the saved list, in the collection's order, without
+   * pushing other saved tracks out of the list.
+   */
+  async function handleAddCollection() {
+    const collectionId = readPageCollection(location.href);
+    const button = state.shadowRoot?.getElementById(COLLECTION_BUTTON_ID);
+    if (!collectionId || !(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = t("statusCollectionLoading");
+    setStatus(t("statusCollectionLoading"), "idle");
+
+    try {
+      const references = await fetchCollectionTours(collectionId, fetchCollectionJson);
+      if (references.length === 0) {
+        setStatus(t("errorCollectionEmpty"), "error");
+        return;
+      }
+
+      const inCollection = new Set(references.map((reference) => reference.coordinatesUrl));
+      const others = state.tracks.filter((track) => !inCollection.has(track.coordinatesUrl)).length;
+      const toAdd = references.slice(0, Math.max(0, MAX_TRACKS - others));
+
+      // Added in reverse, so that the first tour of the collection ends on top.
+      for (const reference of [...toAdd].reverse()) {
+        registerTrack(reference, { makeActive: false, addToList: true, batch: true });
+      }
+
+      saveTracks();
+      renderTrackList();
+      setActiveTab("saved");
+      setPanelOpen(true);
+      setStatus(
+        toAdd.length < references.length
+          ? t("statusCollectionTruncated", toAdd.length, references.length, MAX_TRACKS)
+          : t("statusCollectionAdded", toAdd.length),
+        toAdd.length < references.length ? "error" : "success"
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : t("errorLoadFailed"), "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = t("addCollection");
+    }
+  }
+
+  /**
+   * Fetches a collection page, with a dedicated message for private ones.
+   * @param {string} url - The API URL.
+   * @returns {Promise<Object>} The parsed JSON.
+   */
+  async function fetchCollectionJson(url) {
+    const response = await fetch(url);
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(t("errorCollectionPrivate"));
+    }
+
+    if (!response.ok) {
+      throw new Error(t("errorRequestFailed", response.status));
+    }
+
+    return response.json();
   }
 
   /**
@@ -579,6 +660,15 @@ import {
 
     actions.append(button, byIdButton, settingsButton);
 
+    // Shown on collection pages only.
+    const collectionButton = document.createElement("button");
+    collectionButton.id = COLLECTION_BUTTON_ID;
+    collectionButton.type = "button";
+    collectionButton.textContent = t("addCollection");
+    collectionButton.title = t("addCollectionTitle");
+    collectionButton.hidden = true;
+    collectionButton.addEventListener("click", handleAddCollection);
+
     const tabs = document.createElement("div");
     tabs.id = TABS_ID;
     tabs.className = "komoot-gpx-export-tabs";
@@ -658,7 +748,7 @@ import {
     historyView.setAttribute("role", "tabpanel");
     historyView.append(historyEmpty, historyList, historyFooter);
 
-    body.append(actions, tabs, savedView, historyView, buildSettingsView());
+    body.append(actions, collectionButton, tabs, savedView, historyView, buildSettingsView());
     widget.append(header, body);
     shadow.append(widget, buildByIdModal());
 
@@ -1673,6 +1763,7 @@ import {
    * @param {boolean} [options.makeActive=true] - Whether to set this track as the active export target.
    * @param {boolean} [options.addToList=false] - Whether to add or update this track in the saved list.
    * @param {boolean} [options.recordHistory=false] - Whether this is a fresh detection that should be added to (or moved to the top of) the history.
+   * @param {boolean} [options.batch=false] - Skip saving and rendering (the caller does it once at the end).
    * @returns {{becameActive: boolean, addedToList: boolean, track: Object|null}} Whether the active track changed, whether it was added to the list, and the registered track.
    */
   function registerTrack(reference, options = {}) {
@@ -1701,7 +1792,9 @@ import {
       const updated = { ...existing, ...track, lastSeenAt: existing.lastSeenAt };
       if (JSON.stringify(updated) !== JSON.stringify(existing)) {
         state.tracks[existingIndex] = updated;
-        saveTracks();
+        if (!options.batch) {
+          saveTracks();
+        }
       }
     }
 
@@ -1719,7 +1812,9 @@ import {
       }
 
       addedToList = !existing;
-      saveTracks();
+      if (!options.batch) {
+        saveTracks();
+      }
     }
 
     let becameActive = false;
@@ -1740,7 +1835,10 @@ import {
       total: state.tracks.length
     });
 
-    renderTrackList();
+    if (!options.batch) {
+      renderTrackList();
+    }
+
     return { becameActive, addedToList, track };
   }
 

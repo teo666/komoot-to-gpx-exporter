@@ -100,13 +100,13 @@ export function readPageTour(href) {
 }
 
 /**
- * Tells whether a page is a discover list/map, where inline data and
- * network responses describe many tours rather than one open tour.
+ * Tells whether a page lists many tours (discover lists/maps, collections),
+ * so that inline data and network responses do not describe one open tour.
  * @param {string} pathname - The page path.
- * @returns {boolean} True on /discover/ pages.
+ * @returns {boolean} True on /discover/ and /collection/ pages.
  */
 export function isListPath(pathname) {
-  return /\/discover(?:[/?#]|$)/i.test(pathname);
+  return /\/(?:discover|collection)(?:[/?#]|$)/i.test(pathname);
 }
 
 /**

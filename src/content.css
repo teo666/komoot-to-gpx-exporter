@@ -359,6 +359,26 @@
   outline-offset: 2px;
 }
 
+#komoot-gpx-export-collection {
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px dashed rgba(201, 243, 107, 0.6);
+  border-radius: 999px;
+  background: rgba(201, 243, 107, 0.08);
+  color: var(--kge-accent);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 11px 16px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+#komoot-gpx-export-collection[disabled] {
+  opacity: 0.72;
+  cursor: wait;
+}
+
 .komoot-gpx-export-tabs {
   flex: 0 0 auto;
   display: grid;
