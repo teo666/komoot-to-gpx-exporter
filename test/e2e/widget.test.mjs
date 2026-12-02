@@ -7,6 +7,7 @@ import {
   downloadedFileNames,
   expandWidget,
   launchWithExtension,
+  navigate,
   openKomoot,
   waitForDownloads,
   waitForStatus,
@@ -80,13 +81,15 @@ describe("widget on komoot.com", () => {
     // Emoji and dashes survive in the file name.
     const names = await downloadedFileNames(browser.worker);
     assert.ok(names.includes("🪨 Adalbert Stifter Bike Trail gravel loop – BAVARIAN FOREST.gpx"), names.join(" | "));
-    await page.goto(TOURS.planned.url, { waitUntil: "domcontentloaded" });
-    await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
+    await navigate(page, TOURS.planned.url);
   });
 
   test("follows single-page navigation without waiting for a poll", async () => {
     const page = browser.context.pages()[0];
     await waitForStatus(page, /Lucca/);
+    // Let Komoot's router finish hydrating, or it may rewrite the URL we push.
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(1500);
     const started = Date.now();
     // What Komoot's router does when a tour is opened from a list.
     await page.evaluate(() => history.pushState({}, "", "/it-it/smarttour/37406527"));
@@ -94,12 +97,12 @@ describe("widget on komoot.com", () => {
     assert.ok(Date.now() - started < 3000);
     await page.evaluate(() => history.back());
     await waitForStatus(page, /Lucca|984826729/, 3000);
+    await page.waitForLoadState("load");
   });
 
   test("settings: waypoints off, estimated times on", async () => {
     const page = browser.context.pages()[0];
-    await page.goto(TOURS.planned.url, { waitUntil: "domcontentloaded" });
-    await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
+    await navigate(page, TOURS.planned.url);
     await expandWidget(page);
     await widget(page, "#komoot-gpx-export-settings").click();
     await widget(page, "#komoot-gpx-export-view-settings").waitFor();
@@ -111,7 +114,8 @@ describe("widget on komoot.com", () => {
     await widget(page, "[data-setting='includeWaypoints']").uncheck();
     await widget(page, "[data-setting='timesForPlanned']").check();
     const stored = await browser.worker.evaluate(() => chrome.storage.local.get("komootGpxSettings"));
-    assert.deepEqual(stored.komootGpxSettings, { includeWaypoints: false, timesForPlanned: true });
+    assert.equal(stored.komootGpxSettings.includeWaypoints, false);
+    assert.equal(stored.komootGpxSettings.timesForPlanned, true);
 
     await widget(page, "#komoot-gpx-export-settings").click();
     await widget(page, "#komoot-gpx-export-tab-saved").click();
@@ -164,5 +168,24 @@ describe("widget on komoot.com", () => {
       const list = document.getElementById("komoot-gpx-export-host")?.shadowRoot?.getElementById("komoot-gpx-export-track-list");
       return list && list.children.length >= 2;
     }, null, { timeout: 20000 });
+  });
+
+  test("download all as one GPX file", async () => {
+    const page = browser.context.pages()[0];
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "[data-setting='downloadAllMode']").selectOption("merged");
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    await widget(page, "#komoot-gpx-export-download-all").click();
+
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assert.equal((download.text.match(/<trk>/g) || []).length, 2);
+    assertContains(download.text, /<metadata><name>Komoot – 2 (tracks|tracce)<\/name><bounds /);
+    const names = await downloadedFileNames(browser.worker);
+    assert.match(names.at(-1), /^komoot-2-tracks-\d{4}-\d{2}-\d{2}\.gpx$/);
+
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "[data-setting='downloadAllMode']").selectOption("separate");
+    await widget(page, "#komoot-gpx-export-settings").click();
   });
 });

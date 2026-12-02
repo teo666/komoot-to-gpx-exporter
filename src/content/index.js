@@ -1251,7 +1251,16 @@ import {
   function settingControls() {
     return [
       { key: "includeWaypoints", label: t("settingWaypointsLabel"), hint: t("settingWaypointsHint") },
-      { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") }
+      { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") },
+      {
+        key: "downloadAllMode",
+        label: t("settingDownloadAllLabel"),
+        hint: t("settingDownloadAllHint"),
+        options: [
+          { value: "separate", label: t("downloadAllSeparate") },
+          { value: "merged", label: t("downloadAllMerged") }
+        ]
+      }
     ];
   }
 
@@ -1499,11 +1508,12 @@ import {
   }
 
   /**
-   * Fetches track coordinates and optional metadata, builds a GPX file,
-   * and triggers a download for the given track reference.
-   * @param {Object} reference - Track reference containing coordinatesUrl, metadataUrl, name, tourId, and pageUrl.
+   * Fetches the coordinates, metadata and (optionally) waypoints of a track
+   * and builds its tour model, following the export settings.
+   * @param {Object} reference - Track reference containing coordinatesUrl, metadataUrl, name, tourId and pageUrl.
+   * @returns {Promise<{tour: Object, metadata: Object|null}>} The tour model and the metadata used.
    */
-  async function downloadTrack(reference) {
+  async function prepareTour(reference) {
     let [coordinatesPayload, metadataPayload] = await Promise.all([
       fetchJson(reference.coordinatesUrl).catch((error) => ({ error })),
       reference.metadataUrl ? fetchJson(reference.metadataUrl).catch(() => null) : Promise.resolve(null)
@@ -1543,15 +1553,35 @@ import {
       tour.waypoints = await loadWaypoints(metadataPayload, reference);
     }
 
-    const rawName = tour.name;
+    return { tour, metadata: metadataPayload };
+  }
+
+  /**
+   * Remembers what a download learned about a track (name, statistics).
+   * @param {Object} reference - The track reference.
+   * @param {Object} tour - The tour model.
+   * @param {Object|null} metadata - The metadata used.
+   * @param {Object} [options] - registerTrack options.
+   */
+  function rememberDownloadedTrack(reference, tour, metadata, options = { makeActive: true, addToList: false }) {
+    registerTrack({ ...reference, name: tour.name, stats: readTourStats(metadata) || reference.stats || null }, options);
+  }
+
+  /**
+   * Downloads one track as a file.
+   * @param {Object} reference - The track reference.
+   */
+  async function downloadTrack(reference) {
+    const { tour, metadata } = await prepareTour(reference);
     const gpx = buildGpx([tour], { creator: getCreator() });
-    await triggerDownload(buildFileName(rawName), gpx, {
+    await triggerDownload(buildFileName(tour.name), gpx, {
       fallbackName: fallbackFileName(reference.tourId),
       mime: GPX_MIME
     });
 
-    registerTrack({ ...reference, name: rawName, stats: readTourStats(metadataPayload) || reference.stats || null }, { makeActive: true, addToList: false });
+    rememberDownloadedTrack(reference, tour, metadata);
   }
+
 
   /**
    * Parses a discover-tour API response, extracts the coordinates link and tour
@@ -1977,8 +2007,9 @@ import {
   }
 
   /**
-   * Downloads all tracks in the saved list sequentially.
-   * Shows progress in the status bar and reports results.
+   * Downloads all tracks in the saved list, one after the other: as
+   * separate files, or as one GPX with a track per tour, depending on the
+   * "Download all" setting. Shows progress in the status bar.
    */
   async function handleDownloadAll() {
     if (state.tracks.length === 0) {
@@ -1988,7 +2019,8 @@ import {
 
     const tracks = [...state.tracks];
     const total = tracks.length;
-    let succeeded = 0;
+    const merged = state.settings.downloadAllMode === "merged";
+    const prepared = [];
     let failed = 0;
 
     try {
@@ -1996,12 +2028,17 @@ import {
 
       for (let i = 0; i < total; i++) {
         const track = tracks[i];
-        const label = track.name || `tour ${track.tourId || ""}`.trim() || "track";
-        setStatus(t("statusDownloadingProgress", i + 1, total, label), "idle");
+        setStatus(t("statusDownloadingProgress", i + 1, total, describeTrack(track)), "idle");
 
         try {
-          await downloadTrack(track);
-          succeeded++;
+          if (merged) {
+            const { tour, metadata } = await prepareTour(track);
+            prepared.push(tour);
+            rememberDownloadedTrack(track, tour, metadata, { makeActive: false });
+          } else {
+            await downloadTrack(track);
+            prepared.push(track);
+          }
         } catch (error) {
           failed++;
           logWarn("download-all:track-failed", {
@@ -2011,15 +2048,35 @@ import {
         }
       }
 
+      if (merged && prepared.length > 0) {
+        const filename = mergedFileName(prepared.length);
+        const gpx = buildGpx(prepared, { creator: getCreator(), name: t("mergedFileTitle", prepared.length) });
+        await triggerDownload(filename, gpx, { mime: GPX_MIME });
+        setStatus(failed === 0 ? t("statusDownloaded", filename) : t("statusMergedPartial", prepared.length, total, failed), failed === 0 ? "success" : "error");
+        return;
+      }
+
       if (failed === 0) {
-        setStatus(t("statusDownloadedCount", succeeded), "success");
+        setStatus(t("statusDownloadedCount", prepared.length), "success");
       } else {
-        setStatus(t("statusDownloadedPartial", succeeded, total, failed), "error");
+        setStatus(t("statusDownloadedPartial", prepared.length, total, failed), "error");
       }
     } finally {
       setBusy(false);
     }
   }
+
+  /**
+   * Name of the single file of a merged "Download all".
+   * @param {number} count - Number of tracks in the file.
+   * @returns {string} e.g. "komoot-3-tracks-2026-12-02.gpx".
+   */
+  function mergedFileName(count) {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    return `komoot-${count}-tracks-${date}.gpx`;
+  }
+
 
   /**
    * Logs a debug-level message to the console with the extension prefix.
