@@ -287,4 +287,37 @@ describe("widget on komoot.com", () => {
     assert.match(await popup.locator("#list a.item-title").first().getAttribute("href"), /^https:\/\/www\.komoot\.com\/(tour|smarttour)\/\d+$/);
     await popup.close();
   });
+
+  test("units: like on Komoot by default, imperial on request", async () => {
+    const page = browser.context.pages()[0];
+    await navigate(page, TOURS.planned.url);
+    await expandWidget(page);
+    const detected = await browser.worker.evaluate(() => chrome.storage.local.get("komootGpxDetectedUnits"));
+    assert.equal(detected.komootGpxDetectedUnits, "metric");
+
+    const firstMeta = () => widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-meta").first().textContent();
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    assert.match(await firstMeta(), / km · ↑[\d.,]+ m$/);
+
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "[data-setting='units']").selectOption("imperial");
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    assert.match(await firstMeta(), / mi · ↑[\d.,]+ ft$/);
+
+    await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-download").first().click();
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assertContains(download.text, /<desc>[\d.]+ mi · ↑\d+ ft · ↓\d+ ft/);
+    assertContains(download.text, /<ele>[\d.]+<\/ele>/);
+
+    const popup = await browser.context.newPage();
+    await popup.goto(`chrome-extension://${browser.extensionId}/popup.html`);
+    await popup.locator("#list .item-meta").first().waitFor();
+    assert.match(await popup.locator("#list .item-meta").first().textContent(), / mi · ↑[\d.,]+ ft$/);
+    await popup.close();
+
+    await widget(page, "#komoot-gpx-export-settings").click();
+    await widget(page, "[data-setting='units']").selectOption("auto");
+    await widget(page, "#komoot-gpx-export-settings").click();
+  });
 });

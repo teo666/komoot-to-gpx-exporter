@@ -4,8 +4,9 @@
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { renderExport } from "../lib/export.js";
 import { ExportError, prepareTour } from "../lib/prepare.js";
-import { SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
+import { DETECTED_UNITS_STORAGE_KEY, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
 import { tourPageUrl } from "../lib/tour-ref.js";
+import { formatDistance, formatElevation, resolveUnits } from "../lib/units.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 const LIST_KEYS = { saved: "komootGpxTracks", history: "komootGpxHistory" };
@@ -15,6 +16,7 @@ const state = {
   saved: [],
   history: [],
   settings: sanitizeSettings(null),
+  detectedUnits: null,
   busy: false
 };
 
@@ -45,11 +47,12 @@ function uiLanguage() {
  * Reads the lists and settings written by the content script.
  */
 async function load() {
-  const stored = await api.storage.local.get([LIST_KEYS.saved, LIST_KEYS.history, SETTINGS_STORAGE_KEY]);
+  const stored = await api.storage.local.get([LIST_KEYS.saved, LIST_KEYS.history, SETTINGS_STORAGE_KEY, DETECTED_UNITS_STORAGE_KEY]);
   const valid = (list) => (Array.isArray(list) ? list.filter((item) => typeof item?.coordinatesUrl === "string") : []);
   state.saved = valid(stored[LIST_KEYS.saved]);
   state.history = valid(stored[LIST_KEYS.history]);
   state.settings = sanitizeSettings(stored[SETTINGS_STORAGE_KEY]);
+  state.detectedUnits = stored[DETECTED_UNITS_STORAGE_KEY] || null;
   render();
 }
 
@@ -124,16 +127,24 @@ function formatStats(stats) {
     return "";
   }
 
+  const units = currentUnits();
   const parts = [];
   if (stats.distance != null) {
-    parts.push(`${new Intl.NumberFormat(uiLanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(stats.distance / 1000)} km`);
+    parts.push(formatDistance(stats.distance, units, uiLanguage()));
   }
 
   if (stats.elevationUp != null) {
-    parts.push(`↑${Math.round(stats.elevationUp)} m`);
+    parts.push(`↑${formatElevation(stats.elevationUp, units, uiLanguage())}`);
   }
 
   return parts.join(" · ");
+}
+
+/**
+ * @returns {"metric"|"imperial"} The units chosen in the settings, Komoot's, or the browser's.
+ */
+function currentUnits() {
+  return resolveUnits(state.settings.units, state.detectedUnits, uiLanguage());
 }
 
 function setStatus(text, kind = "idle") {
@@ -213,7 +224,7 @@ async function downloadOne(track) {
   setStatus(t("statusPreparing", track.name || track.tourId || ""));
   try {
     const { tour } = await prepare(track);
-    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: creator() });
+    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: creator(), units: currentUnits() });
     const filename = buildFileName(tour.name, extension);
     await saveFile(filename, content, mime, fallbackFileName(track.tourId, extension));
     setStatus(t("statusDownloaded", filename), "success");
@@ -243,7 +254,7 @@ async function downloadAll() {
         if (merged) {
           tours.push(tour);
         } else {
-          const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: creator() });
+          const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: creator(), units: currentUnits() });
           await saveFile(buildFileName(tour.name, extension), content, mime, fallbackFileName(track.tourId, extension));
           tours.push(tour);
         }
@@ -256,6 +267,7 @@ async function downloadAll() {
       const { content, extension, mime } = renderExport(tours, {
         format: state.settings.format,
         creator: creator(),
+        units: currentUnits(),
         name: t("mergedFileTitle", tours.length)
       });
       const date = new Date().toISOString().slice(0, 10);
@@ -290,7 +302,7 @@ function init() {
   });
   $("download-all").addEventListener("click", downloadAll);
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[LIST_KEYS.saved] || changes[LIST_KEYS.history] || changes[SETTINGS_STORAGE_KEY])) {
+    if (area === "local" && (changes[LIST_KEYS.saved] || changes[LIST_KEYS.history] || changes[SETTINGS_STORAGE_KEY] || changes[DETECTED_UNITS_STORAGE_KEY])) {
       load();
     }
   });

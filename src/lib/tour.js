@@ -3,6 +3,7 @@
 // tour model the exporters (GPX, TCX…) work from.
 
 import { canonicalTourUrl } from "./tour-ref.js";
+import { formatDistance, formatElevation } from "./units.js";
 
 /**
  * Returns the tour type: "tour_recorded", "tour_planned", "smart_tour"…
@@ -173,22 +174,24 @@ export function readViaPoints(metadata, points = []) {
 }
 
 /**
- * One-line, language-neutral summary of a tour: "59.6 km · ↑555 m · ↓555 m · 2:45 h".
+ * One-line, language-neutral summary of a tour:
+ * "59.6 km · ↑555 m · ↓555 m · 2:45 h" (or miles and feet).
  * @param {{distance: number|null, elevationUp: number|null, elevationDown: number|null, duration: number|null}} tour
+ * @param {"metric"|"imperial"} [units="metric"]
  * @returns {string} The summary (empty when nothing is known).
  */
-export function formatTourSummary(tour) {
+export function formatTourSummary(tour, units = "metric") {
   const parts = [];
   if (tour.distance != null) {
-    parts.push(`${(tour.distance / 1000).toFixed(1)} km`);
+    parts.push(formatDistance(tour.distance, units));
   }
 
   if (tour.elevationUp != null) {
-    parts.push(`↑${Math.round(tour.elevationUp)} m`);
+    parts.push(`↑${formatElevation(tour.elevationUp, units)}`);
   }
 
   if (tour.elevationDown != null) {
-    parts.push(`↓${Math.round(tour.elevationDown)} m`);
+    parts.push(`↓${formatElevation(tour.elevationDown, units)}`);
   }
 
   if (tour.duration != null) {

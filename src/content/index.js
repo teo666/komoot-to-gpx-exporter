@@ -2,8 +2,9 @@ import { fetchCollectionTours, readPageCollection } from "../lib/collection.js";
 import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { FORMATS, renderExport } from "../lib/export.js";
-import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
+import { findCoordinatesUrl, findInlineTour, readKmtProps } from "../lib/inline-data.js";
+import { DEFAULT_SETTINGS, DETECTED_UNITS_STORAGE_KEY, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
+import { formatDistance, formatElevation, readKomootUnits, resolveUnits } from "../lib/units.js";
 import { ExportError, prepareTour as prepareTourData } from "../lib/prepare.js";
 import { buildElevationProfile, profilePaths } from "../lib/profile.js";
 import { normalizeTrackPoints, readTourStats } from "../lib/tour.js";
@@ -103,6 +104,7 @@ import {
     discoveredTours: new Map(),
     pageTourKey: undefined,
     settings: { ...DEFAULT_SETTINGS },
+    detectedUnits: null,
     settingsOpen: false
   };
 
@@ -1351,6 +1353,16 @@ import {
           { value: "tcx", label: t("formatTcx") }
         ]
       },
+      {
+        key: "units",
+        label: t("settingUnitsLabel"),
+        hint: t("settingUnitsHint"),
+        options: [
+          { value: "auto", label: t("unitsAuto") },
+          { value: "metric", label: t("unitsMetric") },
+          { value: "imperial", label: t("unitsImperial") }
+        ]
+      },
       { key: "includeWaypoints", label: t("settingWaypointsLabel"), hint: t("settingWaypointsHint") },
       { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") },
       {
@@ -1452,17 +1464,36 @@ import {
       if (areaName === "local" && changes[SETTINGS_STORAGE_KEY]) {
         state.settings = sanitizeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
         renderSettings();
+        renderTrackList();
       }
     });
 
+    // The units Komoot uses for this user, from the page props.
+    const pageUnits = readKomootUnits(readKmtProps(pageScriptSources()));
+
     try {
-      const stored = await storage.get(SETTINGS_STORAGE_KEY);
+      const stored = await storage.get([SETTINGS_STORAGE_KEY, DETECTED_UNITS_STORAGE_KEY]);
       state.settings = sanitizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
+      const storedUnits = stored?.[DETECTED_UNITS_STORAGE_KEY];
+      state.detectedUnits = pageUnits || (storedUnits === "metric" || storedUnits === "imperial" ? storedUnits : null);
+      if (pageUnits && pageUnits !== storedUnits) {
+        // Remembered for the popup, which has no Komoot page to read.
+        await storage.set({ [DETECTED_UNITS_STORAGE_KEY]: pageUnits });
+      }
     } catch (error) {
       logWarn("settings:load-failed", { message: error instanceof Error ? error.message : String(error) });
     }
 
     renderSettings();
+    renderTrackList();
+  }
+
+  /**
+   * The units to show: the setting, or Komoot's, or the browser language's.
+   * @returns {"metric"|"imperial"}
+   */
+  function currentUnits() {
+    return resolveUnits(state.settings.units, state.detectedUnits, getUiLanguage());
   }
 
   /**
@@ -1473,6 +1504,7 @@ import {
   function saveSetting(key, value) {
     state.settings = sanitizeSettings({ ...state.settings, [key]: value });
     renderSettings();
+    renderTrackList();
     const storage = getStorageArea();
     if (!storage) {
       return;
@@ -1628,7 +1660,7 @@ import {
    */
   async function downloadTrack(reference) {
     const { tour, metadata } = await prepareTour(reference);
-    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: getCreator() });
+    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: getCreator(), units: currentUnits() });
     await triggerDownload(buildFileName(tour.name, extension), content, {
       fallbackName: fallbackFileName(reference.tourId, extension),
       mime
@@ -2115,6 +2147,7 @@ import {
         const { content, extension, mime } = renderExport(prepared, {
           format: state.settings.format,
           creator: getCreator(),
+          units: currentUnits(),
           name: t("mergedFileTitle", prepared.length)
         });
         const filename = mergedFileName(prepared.length, extension);
@@ -2369,7 +2402,8 @@ import {
   }
 
   /**
-   * Formats the statistics of a track for the list: "59,6 km · ↑555 m".
+   * Formats the statistics of a track for the list: "59,6 km · ↑555 m"
+   * (or miles and feet, see currentUnits).
    * @param {Object|null} stats - The stored statistics.
    * @returns {string} The label (empty when unknown).
    */
@@ -2378,22 +2412,20 @@ import {
       return "";
     }
 
+    const units = currentUnits();
+    const locale = getUiLanguage();
     const parts = [];
-    try {
-      if (stats.distance != null) {
-        const km = new Intl.NumberFormat(getUiLanguage(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(stats.distance / 1000);
-        parts.push(`${km} km`);
-      }
-    } catch (_error) {
-      parts.push(`${(stats.distance / 1000).toFixed(1)} km`);
+    if (stats.distance != null) {
+      parts.push(formatDistance(stats.distance, units, locale));
     }
 
     if (stats.elevationUp != null) {
-      parts.push(`\u2191${Math.round(stats.elevationUp)} m`);
+      parts.push(`\u2191${formatElevation(stats.elevationUp, units, locale)}`);
     }
 
     return parts.join(" \u00b7 ");
   }
+
 
   /**
    * Builds the elevation profile of the active track, loading it first if
@@ -2422,10 +2454,12 @@ import {
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", t("profileLabel", Math.round(profile.min), Math.round(profile.max)));
+    const units = currentUnits();
+    const label = t("profileLabel", formatElevation(profile.min, units, getUiLanguage()), formatElevation(profile.max, units, getUiLanguage()));
+    svg.setAttribute("aria-label", label);
 
     const title = document.createElementNS(ns, "title");
-    title.textContent = t("profileLabel", Math.round(profile.min), Math.round(profile.max));
+    title.textContent = label;
     const areaPath = document.createElementNS(ns, "path");
     areaPath.setAttribute("d", area);
     areaPath.setAttribute("class", "komoot-gpx-export-profile-area");
