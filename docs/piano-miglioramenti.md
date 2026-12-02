@@ -3,6 +3,28 @@
 Stato di partenza: v0.2.2 (`feature/quick-add`). Ogni punto si implementa su un branch dedicato, con una PR separata.
 Ogni nuova stringa dell'interfaccia va aggiunta in tutte e 5 le lingue (`src/_locales/{en,it,es,de,fr}`).
 
+## Stato (2 dic 2026)
+
+Tutti i punti sono implementati in PR impilate (ognuna parte dal branch della precedente), da unire in ordine:
+
+| Punto | PR | Note |
+|---|---|---|
+| 0.A Pulizie, pnpm | #7 | |
+| 0.B esbuild, moduli puri | #8 | + test end-to-end Playwright |
+| 0.C Test unitari, CI | #9 | |
+| 1.1 Timestamp | #10 | verificato su un tour registrato pubblico |
+| 1.4 Nomi file | #11 | |
+| 1.2 Metadati GPX | #12 | modello di tour comune |
+| 1.3 Waypoint | #13 | |
+| 2.1 URL senza polling | #14 | |
+| 3.0 Impostazioni | #15 | |
+| 3.5 Statistiche, profilo | #16 | |
+| 3.1 Unico file | #17 | ZIP escluso |
+| 3.2 Collection | #18 | `MAX_TRACKS` = 100 |
+| 3.3 Formati | #19 | KML escluso |
+| 3.4 Popup | #20 | |
+| 2.2 Fetch dal background | – | non implementato: il popup legge l'API da una pagina dell'estensione con i cookie; resta da verificare con un utente loggato su un tour privato |
+
 ## Fatti verificati sull'API (2 dic 2026)
 
 Verifiche fatte con richieste reali su `api.komoot.de/v007`:

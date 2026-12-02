@@ -354,5 +354,13 @@
   "formatTcx": {
     "message": "TCX – percorso Garmin",
     "description": "File format option: Garmin TCX course"
+  },
+  "popupOpenKomoot": {
+    "message": "Apri komoot.com",
+    "description": "Popup link to komoot.com"
+  },
+  "popupSettingsHint": {
+    "message": "Formato e opzioni di esportazione: ⚙ nel widget su komoot.com.",
+    "description": "Popup footer: where to change the export settings"
   }
 }

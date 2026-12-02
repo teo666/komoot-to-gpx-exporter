@@ -4,9 +4,9 @@ import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { FORMATS, renderExport } from "../lib/export.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
 import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
-import { fetchTimelineItems, timelineUrl, timelineWaypoints } from "../lib/timeline.js";
+import { ExportError, prepareTour as prepareTourData } from "../lib/prepare.js";
 import { buildElevationProfile, profilePaths } from "../lib/profile.js";
-import { buildTourModel, normalizeTrackPoints, readTourStats } from "../lib/tour.js";
+import { normalizeTrackPoints, readTourStats } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
   extractDiscoverTourId,
@@ -1571,29 +1571,7 @@ import {
     }
   }
 
-  /**
-   * Loads the highlights and points of interest of a tour as waypoints.
-   * Best effort: a failure only means a file without waypoints.
-   * @param {Object|null} metadata - Tour metadata (with `_links.timeline`).
-   * @param {Object} reference - The track reference.
-   * @returns {Promise<Array<Object>>} The waypoints.
-   */
-  async function loadWaypoints(metadata, reference) {
-    const url = timelineUrl(metadata, reference.coordinatesUrl);
-    if (!url) {
-      return [];
-    }
 
-    try {
-      return timelineWaypoints(await fetchTimelineItems(url, fetchJson));
-    } catch (error) {
-      logDebug("download:timeline-failed", {
-        url,
-        message: error instanceof Error ? error.message : String(error)
-      });
-      return [];
-    }
-  }
 
   /**
    * Name and version written as the `creator` of exported files.
@@ -1615,47 +1593,22 @@ import {
    * @returns {Promise<{tour: Object, metadata: Object|null}>} The tour model and the metadata used.
    */
   async function prepareTour(reference) {
-    let [coordinatesPayload, metadataPayload] = await Promise.all([
-      fetchJson(reference.coordinatesUrl).catch((error) => ({ error })),
-      reference.metadataUrl ? fetchJson(reference.metadataUrl).catch(() => null) : Promise.resolve(null)
-    ]);
-
-    // The API may refuse a tour the page itself could show (e.g. private
-    // tours): fall back to the data Komoot embeds in the page HTML.
-    if (!Array.isArray(coordinatesPayload?.items)) {
-      const inlineTour = readInlineTour(reference.tourId);
-      if (inlineTour) {
-        logDebug("download:inline-fallback", { tourId: reference.tourId, points: inlineTour.items.length });
-        coordinatesPayload = { items: inlineTour.items };
-        metadataPayload = metadataPayload || inlineTour.tour || { name: inlineTour.name };
-      } else if (coordinatesPayload?.error) {
-        throw coordinatesPayload.error;
+    try {
+      return await prepareTourData(reference, {
+        fetchJson,
+        settings: state.settings,
+        inlineFallback: readInlineTour,
+        onDebug: logDebug
+      });
+    } catch (error) {
+      if (error instanceof ExportError) {
+        throw new Error(t(error.code === "notEnoughPoints" ? "errorNotEnoughPoints" : "errorInvalidResponse"));
       }
-    }
 
-    if (!Array.isArray(coordinatesPayload.items)) {
-      throw new Error(t("errorInvalidResponse"));
+      throw error;
     }
-
-    // Recorded tours get real timestamps (start + offset of each point).
-    const referenceName = typeof reference.name === "string" ? reference.name.trim() : "";
-    const tour = buildTourModel({
-      reference,
-      items: coordinatesPayload.items,
-      metadata: metadataPayload,
-      name: referenceName,
-      options: { timesForPlanned: state.settings.timesForPlanned }
-    });
-    if (tour.points.length < 2) {
-      throw new Error(t("errorNotEnoughPoints"));
-    }
-
-    if (state.settings.includeWaypoints) {
-      tour.waypoints = await loadWaypoints(metadataPayload, reference);
-    }
-
-    return { tour, metadata: metadataPayload };
   }
+
 
   /**
    * Remembers what a download learned about a track (name, statistics).

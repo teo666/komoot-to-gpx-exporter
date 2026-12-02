@@ -17,11 +17,12 @@ const targets = ["chrome", "firefox"];
 // (MV3 content scripts cannot be modules). Not minified, so that store
 // reviewers can read the output.
 const bundles = [
-  { entry: "content/index.js", outfile: "content.js" }
+  { entry: "content/index.js", outfile: "content.js" },
+  { entry: "popup/index.js", outfile: "popup.js" }
 ];
 
 // Folders of src/ that only feed the bundles and are not copied as they are.
-const bundledSourceDirs = new Set(["content", "lib"]);
+const bundledSourceDirs = new Set(["content", "lib", "popup"]);
 
 await rm(distDir, { recursive: true, force: true });
 

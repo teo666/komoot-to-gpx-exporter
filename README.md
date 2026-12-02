@@ -12,6 +12,7 @@ A Chrome and Firefox extension (desktop and Firefox for Android) that exports Ko
 - **+ ID**: add a track by typing its tour ID or pasting a Komoot link
 - GPX with real timestamps for recorded tours, a summary and link to the tour, and the highlights and points of interest as waypoints
 - **Collections**: on a Komoot collection page, add all its tours to the saved list in one click
+- **Toolbar popup**: the Saved and History lists, downloadable from any page
 - **Formats**: GPX track, GPX track + route (planned via points, for navigation devices), TCX course for Garmin
 - **Settings** (⚙): file format, waypoints on/off, estimated times for planned tours, "Download all" as separate files or one file
 - UI in English, Italian, Spanish, German and French. It follows the browser language; the strings are in `src/_locales/<lang>/messages.json`
@@ -28,7 +29,9 @@ scripts/
   generate-icons.mjs
 src/
   content/index.js  content script: widget, track discovery, downloads
-  lib/              pure modules (Komoot URLs, GPX, file names, inline page data)
+  popup/index.js    toolbar popup (with popup.html, popup.css)
+  lib/              shared modules: Komoot URLs, tour model, GPX/TCX writers,
+                    timeline, collections, settings, file names, inline page data
   content.css       widget styles (loaded into a Shadow DOM)
   page-hook.js      fetch/XHR interception in the page context
   background.js     downloads through the browser downloads API
@@ -42,7 +45,7 @@ store/              store listing texts, screenshots and their generator
 docs/               improvement plan and design notes
 ```
 
-`src/content/index.js` and `src/lib/` are ES modules, bundled by [esbuild](https://esbuild.github.io) into a single classic `content.js` (MV3 content scripts cannot be modules). The bundle is not minified, so store reviewers can read it. The other files of `src/` are copied as they are.
+`src/content/index.js`, `src/popup/index.js` and `src/lib/` are ES modules, bundled by [esbuild](https://esbuild.github.io) into classic `content.js` and `popup.js` scripts (MV3 content scripts cannot be modules). The bundle is not minified, so store reviewers can read it. The other files of `src/` are copied as they are.
 
 ## Development
 
