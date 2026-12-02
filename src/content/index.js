@@ -46,7 +46,9 @@ import {
   const WIDGET_MARGIN_PX = 8;
   const STYLES_TIMEOUT_MS = 2000;
   const MAX_HISTORY = 100;
-  const URL_POLL_INTERVAL_MS = 500;
+  // URL changes arrive as events from page-hook.js; this slow poll is only a
+  // safety net (and notices when the extension was reloaded).
+  const URL_FALLBACK_POLL_MS = 5000;
   const MAX_TRACKS = 40;
   const MAX_DISCOVERED_CACHE = 200;
   // Lists persisted in storage.local: state[name] <-> storage key.
@@ -56,6 +58,7 @@ import {
   };
   const DEBUG_PREFIX = "[komoot-gpx-debug]";
   const BRIDGE_EVENT_TYPE = "komoot-gpx:page-network";
+  const URL_CHANGE_EVENT_TYPE = "komoot-gpx:url-change";
   const BRIDGE_SOURCE = "komoot-gpx-page-hook";
   const extensionApi = globalThis.browser ?? globalThis.chrome;
 
@@ -82,7 +85,8 @@ import {
     pendingNameLookups: new Set(),
     contextLost: false,
     contextLostMessage: "",
-    discoveredTours: new Map()
+    discoveredTours: new Map(),
+    pageTourKey: undefined
   };
 
   bootstrap();
@@ -104,35 +108,53 @@ import {
   }
 
   /**
-   * Watches the page URL for changes of the `focusedTour` query parameter.
-   * Komoot updates it every time a tour is opened from the list, even when the
-   * tour data is served from the app cache and no network request is made,
-   * so it is the most reliable signal of which tour the user is looking at.
+   * Watches the page URL for the open tour (`focusedTour`, /tour/<id>,
+   * /smarttour/<id>). Komoot updates the URL every time a tour is opened,
+   * even when the tour data is served from the app cache and no network
+   * request is made, so it is the most reliable signal of which tour the
+   * user is looking at.
+   *
+   * Komoot is a single-page app: page-hook.js reports history.pushState /
+   * replaceState (and Navigation API) changes through the bridge, popstate
+   * covers back/forward, and a slow poll that pauses in background tabs is
+   * kept as a safety net.
    */
   function watchFocusedTour() {
-    let lastKey = null;
-
-    const check = () => {
-      if (!isExtensionContextValid()) {
-        handleExtensionContextLost();
-        return;
+    checkPageTour();
+    window.addEventListener("popstate", checkPageTour);
+    window.addEventListener("hashchange", checkPageTour);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        checkPageTour();
       }
-
-      const pageTour = readPageTour();
-      const key = pageTour ? `${pageTour.kind}:${pageTour.rawId}:${pageTour.shareToken || ""}` : null;
-      if (key === lastKey) {
-        return;
+    });
+    setInterval(() => {
+      if (!document.hidden) {
+        checkPageTour();
       }
+    }, URL_FALLBACK_POLL_MS);
+  }
 
-      lastKey = key;
-      if (pageTour) {
-        handleFocusedTour(pageTour);
-      }
-    };
+  /**
+   * Activates the tour open according to the URL, if it changed since the
+   * last check. Also notices when the extension was reloaded.
+   */
+  function checkPageTour() {
+    if (!isExtensionContextValid()) {
+      handleExtensionContextLost();
+      return;
+    }
 
-    check();
-    window.addEventListener("popstate", check);
-    setInterval(check, URL_POLL_INTERVAL_MS);
+    const pageTour = readPageTour();
+    const key = pageTour ? `${pageTour.kind}:${pageTour.rawId}:${pageTour.shareToken || ""}` : null;
+    if (key === state.pageTourKey) {
+      return;
+    }
+
+    state.pageTourKey = key;
+    if (pageTour) {
+      handleFocusedTour(pageTour);
+    }
   }
 
   /**
@@ -321,7 +343,16 @@ import {
         return;
       }
 
-      if (payload.type !== BRIDGE_EVENT_TYPE || payload.source !== BRIDGE_SOURCE) {
+      if (payload.source !== BRIDGE_SOURCE) {
+        return;
+      }
+
+      if (payload.type === URL_CHANGE_EVENT_TYPE) {
+        checkPageTour();
+        return;
+      }
+
+      if (payload.type !== BRIDGE_EVENT_TYPE) {
         return;
       }
 
@@ -1132,7 +1163,7 @@ import {
    * Updates the status message and active track accordingly.
    */
   function refreshDiscovery() {
-    // The URL tells which tour is open (handled by watchFocusedTour); inline
+    // The URL tells which tour is open (handled by checkPageTour); inline
     // page data is only a fallback for other tour pages, never for lists,
     // where it describes many tours at once.
     const endpoints = readPageTour() || isListPage() ? null : discoverTourEndpoints();

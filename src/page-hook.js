@@ -1,5 +1,6 @@
 (() => {
   const EVENT_TYPE = "komoot-gpx:page-network";
+  const URL_CHANGE_EVENT_TYPE = "komoot-gpx:url-change";
   const API_VERSION = "v007";
   const SOURCE = "komoot-gpx-page-hook";
   // Only single-tour endpoints (e.g. /discover_tours/e984826729), not lists,
@@ -86,6 +87,34 @@
       payload
     }, window.location.origin);
   };
+
+  /**
+   * Tells the content script that the page URL changed. Komoot navigates
+   * between tours with history.pushState / replaceState, which fire no event
+   * the content script could listen to.
+   */
+  const notifyUrlChange = () => {
+    window.postMessage({
+      type: URL_CHANGE_EVENT_TYPE,
+      source: SOURCE,
+      href: location.href
+    }, window.location.origin);
+  };
+
+  for (const method of ["pushState", "replaceState"]) {
+    const original = window.history?.[method];
+    if (typeof original === "function") {
+      window.history[method] = function patchedHistoryMethod(...args) {
+        const result = original.apply(this, args);
+        notifyUrlChange();
+        return result;
+      };
+    }
+  }
+
+  // Navigation API (Chromium): also covers navigations made with a
+  // reference to the original history methods.
+  window.navigation?.addEventListener?.("navigatesuccess", notifyUrlChange);
 
   if (typeof window.fetch === "function") {
     const originalFetch = window.fetch.bind(window);

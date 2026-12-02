@@ -84,6 +84,18 @@ describe("widget on komoot.com", () => {
     await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
   });
 
+  test("follows single-page navigation without waiting for a poll", async () => {
+    const page = browser.context.pages()[0];
+    await waitForStatus(page, /Lucca/);
+    const started = Date.now();
+    // What Komoot's router does when a tour is opened from a list.
+    await page.evaluate(() => history.pushState({}, "", "/it-it/smarttour/37406527"));
+    await waitForStatus(page, /Pirano|Portorož|37406527/, 3000);
+    assert.ok(Date.now() - started < 3000);
+    await page.evaluate(() => history.back());
+    await waitForStatus(page, /Lucca|984826729/, 3000);
+  });
+
   test("adds a smart tour by ID", async () => {
     const page = browser.context.pages()[0];
     await widget(page, "#komoot-gpx-export-by-id").click();
