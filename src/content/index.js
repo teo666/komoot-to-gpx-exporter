@@ -2,6 +2,7 @@ import { API_BASE } from "../lib/constants.js";
 import { buildFileName } from "../lib/filename.js";
 import { buildGpx, normalizeTrackPoints } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
+import { readStartTime, readTourType, shouldIncludeTimes } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
   extractDiscoverTourId,
@@ -1227,7 +1228,7 @@ import {
       if (inlineTour) {
         logDebug("download:inline-fallback", { tourId: reference.tourId, points: inlineTour.items.length });
         coordinatesPayload = { items: inlineTour.items };
-        metadataPayload = metadataPayload || { name: inlineTour.name };
+        metadataPayload = metadataPayload || inlineTour.tour || { name: inlineTour.name };
       } else if (coordinatesPayload?.error) {
         throw coordinatesPayload.error;
       }
@@ -1237,7 +1238,10 @@ import {
       throw new Error(t("errorInvalidResponse"));
     }
 
-    const trackPoints = normalizeTrackPoints(coordinatesPayload.items);
+    // Recorded tours get real timestamps (start + offset of each point).
+    const tourType = readTourType(metadataPayload);
+    const startTime = shouldIncludeTimes(tourType) ? readStartTime(metadataPayload) : null;
+    const trackPoints = normalizeTrackPoints(coordinatesPayload.items, { startTime });
     if (trackPoints.length < 2) {
       throw new Error(t("errorNotEnoughPoints"));
     }

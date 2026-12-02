@@ -55,9 +55,23 @@ describe("widget on komoot.com", () => {
     assertContains(download.text, /<gpx version="1\.1"/);
     // The API translates names into the browser language (en-US here).
     assertContains(download.text, /<trk><name>[^<]*Lucca[^<]*<\/name>/);
+    assert.ok(!download.text.includes("<time>"), "planned tours must not get estimated times");
     const points = download.text.match(/<trkpt /g) || [];
     assert.ok(points.length > 1000, `expected many track points, got ${points.length}`);
     await waitForStatus(page, /\.gpx/);
+  });
+
+  test("recorded tours get real timestamps", async () => {
+    const page = await openKomoot(browser.context, TOURS.recorded.url);
+    await waitForStatus(page, /Stifter/);
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-tab-history").click();
+    await widget(page, "#komoot-gpx-export-history-list .komoot-gpx-export-track-download").first().click();
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assertContains(download.text, /<trkpt lat="48\.722289" lon="13\.643652"><ele>601\.1<\/ele><time>2026-10-27T07:50:06\.000Z<\/time><\/trkpt>/);
+    assertContains(download.text, /<time>2026-10-27T12:30:45\.000Z<\/time><\/trkpt><\/trkseg>/);
+    await page.goto(TOURS.planned.url, { waitUntil: "domcontentloaded" });
+    await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
   });
 
   test("adds a smart tour by ID", async () => {

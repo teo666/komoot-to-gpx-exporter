@@ -13,6 +13,8 @@ export const extensionDir = path.join(rootDir, "dist", "chrome");
 export const TOURS = {
   // Editorial tour (planned): komoot.com/tour/984826729, discover id e984826729.
   planned: { id: "984826729", url: "https://www.komoot.com/it-it/tour/984826729" },
+  // Public recorded tour (tour_recorded, 2026-10-27T07:50:06Z, 16839 s).
+  recorded: { id: "3368123274", url: "https://www.komoot.com/it-it/tour/3368123274" },
   // Smart tour: komoot.com/smarttour/37406527.
   smart: { id: "37406527", url: "https://www.komoot.com/it-it/smarttour/37406527" },
   // Public collection of 10 planned tours.

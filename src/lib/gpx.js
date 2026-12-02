@@ -1,56 +1,52 @@
 // GPX 1.1 generation from Komoot coordinates.
 
 /**
- * Converts raw coordinate items from the Komoot API into normalized track points
- * with latitude, longitude, optional elevation, and optional ISO timestamp.
- * Filters out items with invalid lat/lng values.
- * @param {Array<Object>} items - Raw coordinate items from the API response.
+ * Converts raw coordinate items from the Komoot API into normalized track
+ * points with latitude, longitude, optional elevation and optional ISO time.
+ * Komoot's `t` is an offset in milliseconds from the start of the tour, so
+ * times are only computed when the start time is given.
+ * Items with invalid lat/lng values are dropped.
+ * @param {Array<Object>} items - Raw coordinate items ({lat, lng, alt, t}).
+ * @param {Object} [options]
+ * @param {number|null} [options.startTime=null] - Tour start, in ms since the epoch.
  * @returns {Array<{lat: number, lng: number, ele: number|null, time: string|null}>}
  */
-export function normalizeTrackPoints(items) {
+export function normalizeTrackPoints(items, options = {}) {
+  const startTime = Number.isFinite(options.startTime) ? options.startTime : null;
+
   return items
     .map((item) => {
       const lat = Number(item?.lat);
       const lng = Number(item?.lng);
-      const ele = Number.isFinite(Number(item?.alt)) ? Number(item.alt) : null;
-      const time = toIsoTime(item?.t);
-
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      if (item?.lat == null || item?.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
         return null;
       }
 
-      return { lat, lng, ele, time };
+      const alt = item.alt == null ? NaN : Number(item.alt);
+      return {
+        lat,
+        lng,
+        ele: Number.isFinite(alt) ? alt : null,
+        time: offsetTime(startTime, item.t)
+      };
     })
     .filter(Boolean);
 }
 
 /**
- * Converts a numeric timestamp (seconds or milliseconds) to an ISO 8601 string.
- * Handles both Unix seconds (>1e9) and milliseconds (>1e11) formats.
- * @param {*} value - The timestamp value to convert.
- * @returns {string|null} The ISO date string, or null if the value is not a valid timestamp.
+ * Adds a Komoot time offset to the start of the tour.
+ * @param {number|null} startTime - Tour start, in ms since the epoch.
+ * @param {*} offset - Milliseconds from the start (`t`).
+ * @returns {string|null} The ISO 8601 time, or null when unknown.
  */
-export function toIsoTime(value) {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+export function offsetTime(startTime, offset) {
+  const milliseconds = offset == null ? NaN : Number(offset);
+  if (startTime == null || !Number.isFinite(milliseconds) || milliseconds < 0) {
     return null;
   }
 
-  let milliseconds;
-  if (numericValue > 100000000000) {
-    milliseconds = numericValue;
-  } else if (numericValue > 1000000000) {
-    milliseconds = numericValue * 1000;
-  } else {
-    return null;
-  }
-
-  const date = new Date(milliseconds);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return date.toISOString();
+  const date = new Date(startTime + milliseconds);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /**
