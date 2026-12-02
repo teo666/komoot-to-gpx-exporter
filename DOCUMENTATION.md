@@ -119,6 +119,7 @@ The extension centralizes the Komoot API version in a constant `API_VERSION`. Th
 
 - **Logging**: `logDebug` (console.debug) is used for expected situations such as payloads without a coordinates link or a failed name lookup; `logWarn` is reserved for real failures (script injection, storage, downloads), because Chrome lists every content-script `console.warn` on the extension's Errors page.
 
+- **File names**: `buildFileName` replaces characters forbidden on Windows and control characters, removes leading/trailing dots and spaces, cuts at 150 characters without splitting emoji, and prefixes Windows device names (`CON`, `NUL`, `COM1`…) with `_`. If the downloads API still rejects the name, the download is retried as `komoot-tour-<id>.gpx` before falling back to an anchor download.
 - **Duplicate Prevention**: Tracks are deduplicated using their unique coordinates URL.
 - **Capacity**: The saved list is capped at `MAX_TRACKS` (40) and the history at `MAX_HISTORY` (100) to keep `storage.local` small.
 - **Blob Management**: Blob URLs are automatically revoked after 10 seconds to clean up memory.

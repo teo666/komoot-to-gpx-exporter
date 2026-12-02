@@ -1,5 +1,5 @@
 import { API_BASE } from "../lib/constants.js";
-import { buildFileName } from "../lib/filename.js";
+import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { buildGpx, normalizeTrackPoints } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
 import { readStartTime, readTourType, shouldIncludeTimes } from "../lib/tour.js";
@@ -1257,7 +1257,7 @@ import {
       sourceUrl: reference.pageUrl || location.href
     });
 
-    await triggerDownload(filename, gpx);
+    await triggerDownload(filename, gpx, { fallbackName: fallbackFileName(reference.tourId) });
 
     registerTrack({ ...reference, name: rawName }, { makeActive: true, addToList: false });
   }
@@ -1995,33 +1995,53 @@ import {
   }
 
   /**
-   * Triggers a GPX file download, first attempting via the extension's background
-   * script runtime message, then falling back to an anchor-based download.
+   * Triggers a file download through the background script (downloads API).
+   * When the browser rejects the file name, retries with a name built from
+   * the tour id; when the downloads API is unavailable, falls back to an
+   * anchor-based download.
    * @param {string} filename - The download filename.
-   * @param {string} gpx - The GPX XML content.
+   * @param {string} content - The file content.
+   * @param {Object} [options]
+   * @param {string|null} [options.fallbackName=null] - Name to retry with if `filename` is rejected.
+   * @param {string} [options.mime="application/gpx+xml"] - The MIME type.
    */
-  async function triggerDownload(filename, gpx) {
-    const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
+  async function triggerDownload(filename, content, options = {}) {
+    const { fallbackName = null, mime = "application/gpx+xml" } = options;
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
     const blobUrl = URL.createObjectURL(blob);
 
-    const payload = {
-      type: "komoot-gpx:download",
-      filename,
-      url: blobUrl
-    };
-
     try {
-      const response = await sendRuntimeMessage(payload);
-      if (!response?.ok) {
-        throw new Error(response?.error || "Runtime download failed.");
+      try {
+        await requestDownload(blobUrl, filename);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!fallbackName || fallbackName === filename || !/file ?name/i.test(message)) {
+          throw error;
+        }
+
+        logDebug("download:filename-rejected", { filename, fallbackName, message });
+        await requestDownload(blobUrl, fallbackName);
       }
     } catch (error) {
       logWarn("download:runtime-failed", { error });
-      downloadWithAnchor(filename, gpx);
+      downloadWithAnchor(filename, content, mime);
     } finally {
       // Small delay to ensure the background script has started the download
       // if using the downloads API.
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    }
+  }
+
+  /**
+   * Asks the background script to download a URL.
+   * @param {string} url - The (blob) URL to download.
+   * @param {string} filename - The file name.
+   * @throws {Error} When the background script reports a failure.
+   */
+  async function requestDownload(url, filename) {
+    const response = await sendRuntimeMessage({ type: "komoot-gpx:download", filename, url });
+    if (!response?.ok) {
+      throw new Error(response?.error || "Runtime download failed.");
     }
   }
 
@@ -2074,13 +2094,14 @@ import {
   }
 
   /**
-   * Downloads a GPX file by creating a temporary Blob URL and clicking
-   * a hidden anchor element. Used as a fallback when runtime messaging is unavailable.
+   * Downloads a file by creating a temporary Blob URL and clicking a hidden
+   * anchor element. Used as a fallback when runtime messaging is unavailable.
    * @param {string} filename - The download filename.
-   * @param {string} gpx - The GPX XML content.
+   * @param {string} content - The file content.
+   * @param {string} [mime="application/gpx+xml"] - The MIME type.
    */
-  function downloadWithAnchor(filename, gpx) {
-    const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
+  function downloadWithAnchor(filename, content, mime = "application/gpx+xml") {
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
 
