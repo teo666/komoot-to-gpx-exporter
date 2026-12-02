@@ -100,13 +100,13 @@ export function readPageTour(href) {
 }
 
 /**
- * Tells whether a page is a discover list/map, where inline data and
- * network responses describe many tours rather than one open tour.
+ * Tells whether a page lists many tours (discover lists/maps, collections),
+ * so that inline data and network responses do not describe one open tour.
  * @param {string} pathname - The page path.
- * @returns {boolean} True on /discover/ pages.
+ * @returns {boolean} True on /discover/ and /collection/ pages.
  */
 export function isListPath(pathname) {
-  return /\/discover(?:[/?#]|$)/i.test(pathname);
+  return /\/(?:discover|collection)(?:[/?#]|$)/i.test(pathname);
 }
 
 /**
@@ -250,4 +250,42 @@ export function parseCoordinatesUrl(url, base) {
     resourceName: match[1],
     tourId: match[2]
   };
+}
+
+/**
+ * Returns the public komoot.com page of a tour, without share token (the
+ * link ends up in files that may be shared with others).
+ * @param {{resourceName?: string|null, tourId?: string|null}} reference - A track reference.
+ * @returns {string|null} The page URL, or null without a tour id.
+ */
+export function canonicalTourUrl(reference) {
+  if (!reference?.tourId) {
+    return null;
+  }
+
+  const path = reference.resourceName === "smart_tours" ? "smarttour" : "tour";
+  return `https://www.komoot.com/${path}/${reference.tourId}`;
+}
+
+/**
+ * Returns the komoot.com page of a saved track, to open it again later.
+ * Unlike canonicalTourUrl, it keeps the share token: the link stays in the
+ * user's own lists, and a private tour shared by link needs it.
+ * @param {{coordinatesUrl?: string, resourceName?: string|null, tourId?: string|null}} track - A saved or history entry.
+ * @returns {string|null} The page URL, or null without a tour id.
+ */
+export function tourPageUrl(track) {
+  const url = canonicalTourUrl(track);
+  if (!url) {
+    return null;
+  }
+
+  let shareToken = null;
+  try {
+    shareToken = track.coordinatesUrl ? readShareToken(new URL(track.coordinatesUrl)) : null;
+  } catch (_error) {
+    shareToken = null;
+  }
+
+  return withShareToken(url, shareToken);
 }

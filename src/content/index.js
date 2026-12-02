@@ -1,7 +1,13 @@
+import { fetchCollectionTours, readPageCollection } from "../lib/collection.js";
 import { API_BASE } from "../lib/constants.js";
-import { buildFileName } from "../lib/filename.js";
-import { buildGpx, normalizeTrackPoints } from "../lib/gpx.js";
-import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
+import { buildFileName, fallbackFileName } from "../lib/filename.js";
+import { FORMATS, renderExport } from "../lib/export.js";
+import { findCoordinatesUrl, findInlineTour, readKmtProps } from "../lib/inline-data.js";
+import { DEFAULT_SETTINGS, DETECTED_UNITS_STORAGE_KEY, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
+import { formatDistance, formatElevation, readKomootUnits, resolveUnits } from "../lib/units.js";
+import { ExportError, prepareTour as prepareTourData } from "../lib/prepare.js";
+import { buildElevationProfile, profilePaths } from "../lib/profile.js";
+import { normalizeTrackPoints, readTourStats } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
   extractDiscoverTourId,
@@ -10,6 +16,7 @@ import {
   parseTourIdInput,
   readPageTour as readPageTourAt,
   toAbsoluteUrl,
+  tourPageUrl,
   withShareToken
 } from "../lib/tour-ref.js";
 
@@ -33,6 +40,10 @@ import {
   const HISTORY_EMPTY_ID = "komoot-gpx-export-history-empty";
   const CLEAR_HISTORY_ID = "komoot-gpx-export-clear-history";
   const BY_ID_BUTTON_ID = "komoot-gpx-export-by-id";
+  const SETTINGS_BUTTON_ID = "komoot-gpx-export-settings";
+  const SETTINGS_VIEW_ID = "komoot-gpx-export-view-settings";
+  const TABS_ID = "komoot-gpx-export-tabs";
+  const COLLECTION_BUTTON_ID = "komoot-gpx-export-collection";
   const MODAL_ID = "komoot-gpx-export-modal";
   const MODAL_INPUT_ID = "komoot-gpx-export-modal-input";
   const MODAL_ERROR_ID = "komoot-gpx-export-modal-error";
@@ -44,9 +55,13 @@ import {
   const WIDGET_MARGIN_PX = 8;
   const STYLES_TIMEOUT_MS = 2000;
   const MAX_HISTORY = 100;
-  const URL_POLL_INTERVAL_MS = 500;
-  const MAX_TRACKS = 40;
+  // URL changes arrive as events from page-hook.js; this slow poll is only a
+  // safety net (and notices when the extension was reloaded).
+  const URL_FALLBACK_POLL_MS = 5000;
+  const MAX_TRACKS = 100;
   const MAX_DISCOVERED_CACHE = 200;
+  const MAX_CONCURRENT_LOOKUPS = 3;
+  const MAX_CACHED_PROFILES = 30;
   // Lists persisted in storage.local: state[name] <-> storage key.
   const PERSISTED_LISTS = {
     history: { key: HISTORY_STORAGE_KEY, max: MAX_HISTORY },
@@ -54,6 +69,7 @@ import {
   };
   const DEBUG_PREFIX = "[komoot-gpx-debug]";
   const BRIDGE_EVENT_TYPE = "komoot-gpx:page-network";
+  const URL_CHANGE_EVENT_TYPE = "komoot-gpx:url-change";
   const BRIDGE_SOURCE = "komoot-gpx-page-hook";
   const extensionApi = globalThis.browser ?? globalThis.chrome;
 
@@ -78,9 +94,18 @@ import {
     stylesReady: Promise.resolve(),
     shadowRoot: null,
     pendingNameLookups: new Set(),
+    lookedUp: new Set(),
+    lookupQueue: [],
+    activeLookups: 0,
+    profiles: new Map(),
+    pendingProfiles: new Set(),
     contextLost: false,
     contextLostMessage: "",
-    discoveredTours: new Map()
+    discoveredTours: new Map(),
+    pageTourKey: undefined,
+    settings: { ...DEFAULT_SETTINGS },
+    detectedUnits: null,
+    settingsOpen: false
   };
 
   bootstrap();
@@ -95,6 +120,7 @@ import {
     state.contextLostMessage = t("statusExtensionReloaded");
     ensureUi();
     loadPersistedLists();
+    loadSettings();
     installPageNetworkBridge();
     refreshDiscovery();
     watchFocusedTour();
@@ -102,35 +128,132 @@ import {
   }
 
   /**
-   * Watches the page URL for changes of the `focusedTour` query parameter.
-   * Komoot updates it every time a tour is opened from the list, even when the
-   * tour data is served from the app cache and no network request is made,
-   * so it is the most reliable signal of which tour the user is looking at.
+   * Watches the page URL for the open tour (`focusedTour`, /tour/<id>,
+   * /smarttour/<id>). Komoot updates the URL every time a tour is opened,
+   * even when the tour data is served from the app cache and no network
+   * request is made, so it is the most reliable signal of which tour the
+   * user is looking at.
+   *
+   * Komoot is a single-page app: page-hook.js reports history.pushState /
+   * replaceState (and Navigation API) changes through the bridge, popstate
+   * covers back/forward, and a slow poll that pauses in background tabs is
+   * kept as a safety net.
    */
   function watchFocusedTour() {
-    let lastKey = null;
+    checkPageTour();
+    window.addEventListener("popstate", checkPageTour);
+    window.addEventListener("hashchange", checkPageTour);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        checkPageTour();
+      }
+    });
+    setInterval(() => {
+      if (!document.hidden) {
+        checkPageTour();
+      }
+    }, URL_FALLBACK_POLL_MS);
+  }
 
-    const check = () => {
-      if (!isExtensionContextValid()) {
-        handleExtensionContextLost();
+  /**
+   * Activates the tour open according to the URL, if it changed since the
+   * last check. Also notices when the extension was reloaded.
+   */
+  function checkPageTour() {
+    if (!isExtensionContextValid()) {
+      handleExtensionContextLost();
+      return;
+    }
+
+    updateCollectionButton();
+    const pageTour = readPageTour();
+    const key = pageTour ? `${pageTour.kind}:${pageTour.rawId}:${pageTour.shareToken || ""}` : null;
+    if (key === state.pageTourKey) {
+      return;
+    }
+
+    state.pageTourKey = key;
+    if (pageTour) {
+      handleFocusedTour(pageTour);
+    }
+  }
+
+  /**
+   * Shows the "Add collection" button on collection pages only.
+   */
+  function updateCollectionButton() {
+    const button = state.shadowRoot?.getElementById(COLLECTION_BUTTON_ID);
+    if (button) {
+      button.hidden = !readPageCollection(location.href);
+    }
+  }
+
+  /**
+   * Click handler of "Add collection": adds every tour of the collection
+   * shown on the page to the saved list, in the collection's order, without
+   * pushing other saved tracks out of the list.
+   */
+  async function handleAddCollection() {
+    const collectionId = readPageCollection(location.href);
+    const button = state.shadowRoot?.getElementById(COLLECTION_BUTTON_ID);
+    if (!collectionId || !(button instanceof HTMLButtonElement) || button.disabled) {
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = t("statusCollectionLoading");
+    setStatus(t("statusCollectionLoading"), "idle");
+
+    try {
+      const references = await fetchCollectionTours(collectionId, fetchCollectionJson);
+      if (references.length === 0) {
+        setStatus(t("errorCollectionEmpty"), "error");
         return;
       }
 
-      const pageTour = readPageTour();
-      const key = pageTour ? `${pageTour.kind}:${pageTour.rawId}:${pageTour.shareToken || ""}` : null;
-      if (key === lastKey) {
-        return;
+      const inCollection = new Set(references.map((reference) => reference.coordinatesUrl));
+      const others = state.tracks.filter((track) => !inCollection.has(track.coordinatesUrl)).length;
+      const toAdd = references.slice(0, Math.max(0, MAX_TRACKS - others));
+
+      // Added in reverse, so that the first tour of the collection ends on top.
+      for (const reference of [...toAdd].reverse()) {
+        registerTrack(reference, { makeActive: false, addToList: true, batch: true });
       }
 
-      lastKey = key;
-      if (pageTour) {
-        handleFocusedTour(pageTour);
-      }
-    };
+      saveTracks();
+      renderTrackList();
+      setActiveTab("saved");
+      setPanelOpen(true);
+      setStatus(
+        toAdd.length < references.length
+          ? t("statusCollectionTruncated", toAdd.length, references.length, MAX_TRACKS)
+          : t("statusCollectionAdded", toAdd.length),
+        toAdd.length < references.length ? "error" : "success"
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : t("errorLoadFailed"), "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = t("addCollection");
+    }
+  }
 
-    check();
-    window.addEventListener("popstate", check);
-    setInterval(check, URL_POLL_INTERVAL_MS);
+  /**
+   * Fetches a collection page, with a dedicated message for private ones.
+   * @param {string} url - The API URL.
+   * @returns {Promise<Object>} The parsed JSON.
+   */
+  async function fetchCollectionJson(url) {
+    const response = await fetch(url);
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(t("errorCollectionPrivate"));
+    }
+
+    if (!response.ok) {
+      throw new Error(t("errorRequestFailed", response.status));
+    }
+
+    return response.json();
   }
 
   /**
@@ -189,7 +312,7 @@ import {
 
     logDebug("focused-tour:selected", { focusedTour, coordinatesUrl: result.track.coordinatesUrl });
     setStatus(t("statusSelected", describeTrack(result.track)), "success");
-    ensureTrackName(result.track);
+    ensureTrackDetails(result.track);
   }
 
   /**
@@ -208,39 +331,71 @@ import {
   }
 
   /**
-   * Fetches the tour metadata in the background to fill in a missing name,
-   * so that history entries are readable. Runs at most once per track.
+   * Fetches the tour metadata in the background to fill in a missing name
+   * or missing statistics, so that list entries are readable. Lookups are
+   * queued (at most MAX_CONCURRENT_LOOKUPS at a time) and run at most once
+   * per track and page load.
    * @param {Object} track - The registered track.
    */
-  function ensureTrackName(track) {
-    if (!track || track.name || !track.metadataUrl || state.pendingNameLookups.has(track.coordinatesUrl)) {
+  function ensureTrackDetails(track) {
+    if (!track?.metadataUrl || (track.name && track.stats)) {
       return;
     }
 
-    state.pendingNameLookups.add(track.coordinatesUrl);
-    fetchJson(track.metadataUrl)
-      .then((metadata) => {
-        const name = typeof metadata?.name === "string" ? metadata.name.trim() : "";
-        if (!name) {
-          return;
-        }
+    const key = track.coordinatesUrl;
+    if (state.pendingNameLookups.has(key) || state.lookedUp.has(key)) {
+      return;
+    }
 
-        const isActive = state.endpoints?.coordinatesUrl === track.coordinatesUrl;
-        registerTrack({ ...track, name }, { makeActive: false });
-        if (isActive) {
-          setStatus(t("statusSelected", name), "success");
-        }
-      })
-      .catch((error) => {
-        logDebug("track:name-lookup-failed", {
-          coordinatesUrl: track.coordinatesUrl,
-          message: error instanceof Error ? error.message : String(error)
-        });
-      })
-      .finally(() => {
-        state.pendingNameLookups.delete(track.coordinatesUrl);
-      });
+    state.pendingNameLookups.add(key);
+    state.lookupQueue.push(track);
+    pumpLookups();
   }
+
+  /**
+   * Runs queued metadata lookups while below the concurrency limit.
+   */
+  function pumpLookups() {
+    while (state.activeLookups < MAX_CONCURRENT_LOOKUPS && state.lookupQueue.length > 0) {
+      const track = state.lookupQueue.shift();
+      state.activeLookups += 1;
+      lookUpTrackDetails(track).finally(() => {
+        state.activeLookups -= 1;
+        // Once per page load, whatever the outcome (no retry loops).
+        state.lookedUp.add(track.coordinatesUrl);
+        state.pendingNameLookups.delete(track.coordinatesUrl);
+        pumpLookups();
+      });
+    }
+  }
+
+  /**
+   * Fetches the metadata of one track and stores its name and statistics.
+   * @param {Object} track - The track.
+   */
+  async function lookUpTrackDetails(track) {
+    try {
+      const metadata = await fetchJson(track.metadataUrl);
+      const name = typeof metadata?.name === "string" ? metadata.name.trim() : "";
+      const stats = readTourStats(metadata);
+      if (!name && !stats) {
+        return;
+      }
+
+      const isActive = state.endpoints?.coordinatesUrl === track.coordinatesUrl;
+      const hadName = !!track.name;
+      registerTrack({ ...track, name: track.name || name, stats: stats || track.stats || null }, { makeActive: false });
+      if (isActive && !hadName && name) {
+        setStatus(t("statusSelected", name), "success");
+      }
+    } catch (error) {
+      logDebug("track:details-lookup-failed", {
+        coordinatesUrl: track.coordinatesUrl,
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
 
   /**
    * Returns a human-readable label for a track.
@@ -319,7 +474,16 @@ import {
         return;
       }
 
-      if (payload.type !== BRIDGE_EVENT_TYPE || payload.source !== BRIDGE_SOURCE) {
+      if (payload.source !== BRIDGE_SOURCE) {
+        return;
+      }
+
+      if (payload.type === URL_CHANGE_EVENT_TYPE) {
+        checkPageTour();
+        return;
+      }
+
+      if (payload.type !== BRIDGE_EVENT_TYPE) {
         return;
       }
 
@@ -485,9 +649,31 @@ import {
 
     const actions = document.createElement("div");
     actions.className = "komoot-gpx-export-actions";
-    actions.append(button, byIdButton);
+    const settingsButton = document.createElement("button");
+    settingsButton.id = SETTINGS_BUTTON_ID;
+    settingsButton.type = "button";
+    settingsButton.textContent = "\u2699";
+    settingsButton.title = t("settingsButton");
+    settingsButton.setAttribute("aria-label", t("settingsButton"));
+    settingsButton.setAttribute("aria-controls", SETTINGS_VIEW_ID);
+    settingsButton.setAttribute("aria-pressed", "false");
+    settingsButton.addEventListener("click", () => {
+      setSettingsOpen(!state.settingsOpen);
+    });
+
+    actions.append(button, byIdButton, settingsButton);
+
+    // Shown on collection pages only.
+    const collectionButton = document.createElement("button");
+    collectionButton.id = COLLECTION_BUTTON_ID;
+    collectionButton.type = "button";
+    collectionButton.textContent = t("addCollection");
+    collectionButton.title = t("addCollectionTitle");
+    collectionButton.hidden = true;
+    collectionButton.addEventListener("click", handleAddCollection);
 
     const tabs = document.createElement("div");
+    tabs.id = TABS_ID;
     tabs.className = "komoot-gpx-export-tabs";
     tabs.setAttribute("role", "tablist");
 
@@ -565,7 +751,7 @@ import {
     historyView.setAttribute("role", "tabpanel");
     historyView.append(historyEmpty, historyList, historyFooter);
 
-    body.append(actions, tabs, savedView, historyView);
+    body.append(actions, collectionButton, tabs, savedView, historyView, buildSettingsView());
     widget.append(header, body);
     shadow.append(widget, buildByIdModal());
 
@@ -986,13 +1172,13 @@ import {
     setModalBusy(true);
 
     try {
-      const { reference, name } = await resolveFirstAvailableTour(references);
-      const result = registerTrack({ ...reference, name }, { makeActive: true, addToList: true, recordHistory: true });
+      const { reference, name, stats } = await resolveFirstAvailableTour(references);
+      const result = registerTrack({ ...reference, name, stats }, { makeActive: true, addToList: true, recordHistory: true });
       if (!result.track) {
         throw new Error(t("errorAddFailed"));
       }
 
-      ensureTrackName(result.track);
+      ensureTrackDetails(result.track);
       setModalOpen(false);
       setStatus(t(result.addedToList ? "statusAdded" : "statusAlreadyInList", describeTrack(result.track)), "success");
       setActiveTab("saved");
@@ -1009,14 +1195,14 @@ import {
    * track can be loaded. When none works, the most useful error is thrown
    * ("private" wins over "not found").
    * @param {Array<Object>} references - Candidate track references.
-   * @returns {Promise<{reference: Object, name: string}>} The working reference and its name.
+   * @returns {Promise<{reference: Object, name: string, stats: Object|null}>} The working reference, its name and statistics.
    */
   async function resolveFirstAvailableTour(references) {
     let bestError = null;
     for (const reference of references) {
       try {
-        const name = await verifyTour(reference);
-        return { reference, name };
+        const details = await verifyTour(reference);
+        return { reference, ...details };
       } catch (error) {
         const rank = { private: 3, network: 2, other: 1, notFound: 0 };
         if (!bestError || (rank[error?.kind] ?? 1) > (rank[bestError?.kind] ?? 1)) {
@@ -1041,9 +1227,10 @@ import {
   }
 
   /**
-   * Checks that a tour exists and has a usable track, returning its name.
+   * Checks that a tour exists and has a usable track, returning its name
+   * and statistics.
    * @param {Object} reference - Track reference built from the tour id.
-   * @returns {Promise<string>} The tour name (empty if unknown).
+   * @returns {Promise<{name: string, stats: Object|null}>} The tour name (empty if unknown) and statistics.
    * @throws {Error} With a user-facing message when the tour cannot be used.
    */
   async function verifyTour(reference) {
@@ -1082,14 +1269,17 @@ import {
     }
 
     if (!metadataResponse.ok) {
-      return "";
+      return { name: "", stats: null };
     }
 
     try {
       const metadata = await metadataResponse.json();
-      return typeof metadata?.name === "string" ? metadata.name.trim() : "";
+      return {
+        name: typeof metadata?.name === "string" ? metadata.name.trim() : "",
+        stats: readTourStats(metadata)
+      };
     } catch (_error) {
-      return "";
+      return { name: "", stats: null };
     }
   }
 
@@ -1120,8 +1310,212 @@ import {
       }
 
       if (view) {
-        view.hidden = !isActive;
+        view.hidden = !isActive || state.settingsOpen;
       }
+    }
+  }
+
+  /**
+   * Shows the settings instead of the Saved/History tabs, or goes back.
+   * @param {boolean} isOpen - Whether the settings should be visible.
+   */
+  function setSettingsOpen(isOpen) {
+    state.settingsOpen = !!isOpen;
+    const button = state.shadowRoot?.getElementById(SETTINGS_BUTTON_ID);
+    const tabs = state.shadowRoot?.getElementById(TABS_ID);
+    const view = state.shadowRoot?.getElementById(SETTINGS_VIEW_ID);
+    button?.setAttribute("aria-pressed", state.settingsOpen ? "true" : "false");
+    if (tabs) {
+      tabs.hidden = state.settingsOpen;
+    }
+
+    if (view) {
+      view.hidden = !state.settingsOpen;
+    }
+
+    setActiveTab(state.activeTab, { persist: false });
+  }
+
+  /**
+   * The controls of the settings view, in display order.
+   * Checkboxes for booleans, selects for settings with `options`.
+   * @returns {Array<{key: string, label: string, hint: string, options?: Array<{value: string, label: string}>}>}
+   */
+  function settingControls() {
+    return [
+      {
+        key: "format",
+        label: t("settingFormatLabel"),
+        hint: t("settingFormatHint"),
+        options: [
+          { value: "gpx-track", label: t("formatGpxTrack") },
+          { value: "gpx-track-route", label: t("formatGpxTrackRoute") },
+          { value: "tcx", label: t("formatTcx") }
+        ]
+      },
+      {
+        key: "units",
+        label: t("settingUnitsLabel"),
+        hint: t("settingUnitsHint"),
+        options: [
+          { value: "auto", label: t("unitsAuto") },
+          { value: "metric", label: t("unitsMetric") },
+          { value: "imperial", label: t("unitsImperial") }
+        ]
+      },
+      { key: "includeWaypoints", label: t("settingWaypointsLabel"), hint: t("settingWaypointsHint") },
+      { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") },
+      {
+        key: "downloadAllMode",
+        label: t("settingDownloadAllLabel"),
+        hint: t("settingDownloadAllHint"),
+        options: [
+          { value: "separate", label: t("downloadAllSeparate") },
+          { value: "merged", label: t("downloadAllMerged") }
+        ]
+      }
+    ];
+  }
+
+  /**
+   * Builds the settings view (hidden until the gear button is pressed).
+   * @returns {HTMLElement} The view.
+   */
+  function buildSettingsView() {
+    const view = document.createElement("div");
+    view.id = SETTINGS_VIEW_ID;
+    view.className = "komoot-gpx-export-view komoot-gpx-export-settings";
+    view.hidden = true;
+
+    const title = document.createElement("h3");
+    title.className = "komoot-gpx-export-settings-title";
+    title.textContent = t("settingsTitle");
+    view.append(title);
+
+    for (const control of settingControls()) {
+      const row = document.createElement("label");
+      row.className = "komoot-gpx-export-setting";
+      row.dataset.kind = control.options ? "select" : "checkbox";
+
+      const text = document.createElement("span");
+      text.className = "komoot-gpx-export-setting-text";
+      const label = document.createElement("strong");
+      label.textContent = control.label;
+      const hint = document.createElement("small");
+      hint.textContent = control.hint;
+      text.append(label, hint);
+
+      if (control.options) {
+        const select = document.createElement("select");
+        select.dataset.setting = control.key;
+        for (const option of control.options) {
+          const element = document.createElement("option");
+          element.value = option.value;
+          element.textContent = option.label;
+          select.append(element);
+        }
+
+        select.addEventListener("change", () => {
+          saveSetting(control.key, select.value);
+        });
+        row.append(text, select);
+      } else {
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.dataset.setting = control.key;
+        input.addEventListener("change", () => {
+          saveSetting(control.key, input.checked);
+        });
+        row.append(input, text);
+      }
+
+      view.append(row);
+    }
+
+    return view;
+  }
+
+  /**
+   * Shows the current settings in the settings view.
+   */
+  function renderSettings() {
+    for (const control of state.shadowRoot?.querySelectorAll("[data-setting]") || []) {
+      const value = state.settings[control.dataset.setting];
+      if (control instanceof HTMLInputElement) {
+        control.checked = !!value;
+      } else if (control instanceof HTMLSelectElement) {
+        control.value = String(value);
+      }
+    }
+  }
+
+  /**
+   * Loads the export settings and keeps them in sync with other tabs and
+   * the toolbar popup.
+   */
+  async function loadSettings() {
+    const storage = getStorageArea();
+    renderSettings();
+    if (!storage) {
+      return;
+    }
+
+    extensionApi.storage.onChanged?.addListener((changes, areaName) => {
+      if (areaName === "local" && changes[SETTINGS_STORAGE_KEY]) {
+        state.settings = sanitizeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
+        renderSettings();
+        renderTrackList();
+      }
+    });
+
+    // The units Komoot uses for this user, from the page props.
+    const pageUnits = readKomootUnits(readKmtProps(pageScriptSources()));
+
+    try {
+      const stored = await storage.get([SETTINGS_STORAGE_KEY, DETECTED_UNITS_STORAGE_KEY]);
+      state.settings = sanitizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
+      const storedUnits = stored?.[DETECTED_UNITS_STORAGE_KEY];
+      state.detectedUnits = pageUnits || (storedUnits === "metric" || storedUnits === "imperial" ? storedUnits : null);
+      if (pageUnits && pageUnits !== storedUnits) {
+        // Remembered for the popup, which has no Komoot page to read.
+        await storage.set({ [DETECTED_UNITS_STORAGE_KEY]: pageUnits });
+      }
+    } catch (error) {
+      logWarn("settings:load-failed", { message: error instanceof Error ? error.message : String(error) });
+    }
+
+    renderSettings();
+    renderTrackList();
+  }
+
+  /**
+   * The units to show: the setting, or Komoot's, or the browser language's.
+   * @returns {"metric"|"imperial"}
+   */
+  function currentUnits() {
+    return resolveUnits(state.settings.units, state.detectedUnits, getUiLanguage());
+  }
+
+  /**
+   * Changes one export setting and persists all of them.
+   * @param {string} key - The setting.
+   * @param {*} value - The new value.
+   */
+  function saveSetting(key, value) {
+    state.settings = sanitizeSettings({ ...state.settings, [key]: value });
+    renderSettings();
+    renderTrackList();
+    const storage = getStorageArea();
+    if (!storage) {
+      return;
+    }
+
+    try {
+      Promise.resolve(storage.set({ [SETTINGS_STORAGE_KEY]: state.settings })).catch((error) => {
+        logWarn("settings:save-failed", { message: error instanceof Error ? error.message : String(error) });
+      });
+    } catch (error) {
+      logWarn("settings:save-failed", { message: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -1130,14 +1524,14 @@ import {
    * Updates the status message and active track accordingly.
    */
   function refreshDiscovery() {
-    // The URL tells which tour is open (handled by watchFocusedTour); inline
+    // The URL tells which tour is open (handled by checkPageTour); inline
     // page data is only a fallback for other tour pages, never for lists,
     // where it describes many tours at once.
     const endpoints = readPageTour() || isListPage() ? null : discoverTourEndpoints();
 
     if (endpoints) {
       const result = registerTrack(endpoints, { makeActive: true, recordHistory: true });
-      ensureTrackName(result.track);
+      ensureTrackDetails(result.track);
       setStatus(t("statusTourFound"), "success");
       setBusy(false);
       return;
@@ -1201,7 +1595,8 @@ import {
       setStatus(t("statusPreparing", describeTrack(track)), "idle");
       registerTrack(track, { makeActive: true });
       await downloadTrack(track);
-      setStatus(t("statusDownloaded", buildFileName(track.name || `komoot-tour-${track.tourId || "track"}`)), "success");
+      const { extension } = FORMATS[state.settings.format] || FORMATS["gpx-track"];
+      setStatus(t("statusDownloaded", buildFileName(track.name || `komoot-tour-${track.tourId || "track"}`, extension)), "success");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : t("errorExportFailed"), "error");
     } finally {
@@ -1209,54 +1604,71 @@ import {
     }
   }
 
+
+
   /**
-   * Fetches track coordinates and optional metadata, builds a GPX file,
-   * and triggers a download for the given track reference.
-   * @param {Object} reference - Track reference containing coordinatesUrl, metadataUrl, name, tourId, and pageUrl.
+   * Name and version written as the `creator` of exported files.
+   * @returns {string} e.g. "Komoot GPX Export 0.2.2".
+   */
+  function getCreator() {
+    try {
+      const version = extensionApi?.runtime?.getManifest?.()?.version;
+      return version ? `Komoot GPX Export ${version}` : "Komoot GPX Export";
+    } catch (_error) {
+      return "Komoot GPX Export";
+    }
+  }
+
+  /**
+   * Fetches the coordinates, metadata and (optionally) waypoints of a track
+   * and builds its tour model, following the export settings.
+   * @param {Object} reference - Track reference containing coordinatesUrl, metadataUrl, name, tourId and pageUrl.
+   * @returns {Promise<{tour: Object, metadata: Object|null}>} The tour model and the metadata used.
+   */
+  async function prepareTour(reference) {
+    try {
+      return await prepareTourData(reference, {
+        fetchJson,
+        settings: state.settings,
+        inlineFallback: readInlineTour,
+        onDebug: logDebug
+      });
+    } catch (error) {
+      if (error instanceof ExportError) {
+        throw new Error(t(error.code === "notEnoughPoints" ? "errorNotEnoughPoints" : "errorInvalidResponse"));
+      }
+
+      throw error;
+    }
+  }
+
+
+  /**
+   * Remembers what a download learned about a track (name, statistics).
+   * @param {Object} reference - The track reference.
+   * @param {Object} tour - The tour model.
+   * @param {Object|null} metadata - The metadata used.
+   * @param {Object} [options] - registerTrack options.
+   */
+  function rememberDownloadedTrack(reference, tour, metadata, options = { makeActive: true, addToList: false }) {
+    registerTrack({ ...reference, name: tour.name, stats: readTourStats(metadata) || reference.stats || null }, options);
+  }
+
+  /**
+   * Downloads one track as a file.
+   * @param {Object} reference - The track reference.
    */
   async function downloadTrack(reference) {
-    let [coordinatesPayload, metadataPayload] = await Promise.all([
-      fetchJson(reference.coordinatesUrl).catch((error) => ({ error })),
-      reference.metadataUrl ? fetchJson(reference.metadataUrl).catch(() => null) : Promise.resolve(null)
-    ]);
-
-    // The API may refuse a tour the page itself could show (e.g. private
-    // tours): fall back to the data Komoot embeds in the page HTML.
-    if (!Array.isArray(coordinatesPayload?.items)) {
-      const inlineTour = readInlineTour(reference.tourId);
-      if (inlineTour) {
-        logDebug("download:inline-fallback", { tourId: reference.tourId, points: inlineTour.items.length });
-        coordinatesPayload = { items: inlineTour.items };
-        metadataPayload = metadataPayload || { name: inlineTour.name };
-      } else if (coordinatesPayload?.error) {
-        throw coordinatesPayload.error;
-      }
-    }
-
-    if (!Array.isArray(coordinatesPayload.items)) {
-      throw new Error(t("errorInvalidResponse"));
-    }
-
-    const trackPoints = normalizeTrackPoints(coordinatesPayload.items);
-    if (trackPoints.length < 2) {
-      throw new Error(t("errorNotEnoughPoints"));
-    }
-
-    const metadataName = typeof metadataPayload?.name === "string" ? metadataPayload.name.trim() : "";
-    const referenceName = typeof reference.name === "string" ? reference.name.trim() : "";
-    const rawName = referenceName || metadataName || `komoot-tour-${reference.tourId || "track"}`;
-
-    const filename = buildFileName(rawName);
-    const gpx = buildGpx({
-      name: rawName,
-      trackPoints,
-      sourceUrl: reference.pageUrl || location.href
+    const { tour, metadata } = await prepareTour(reference);
+    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: getCreator(), units: currentUnits() });
+    await triggerDownload(buildFileName(tour.name, extension), content, {
+      fallbackName: fallbackFileName(reference.tourId, extension),
+      mime
     });
 
-    await triggerDownload(filename, gpx);
-
-    registerTrack({ ...reference, name: rawName }, { makeActive: true, addToList: false });
+    rememberDownloadedTrack(reference, tour, metadata);
   }
+
 
   /**
    * Parses a discover-tour API response, extracts the coordinates link and tour
@@ -1315,7 +1727,8 @@ import {
       resourceName,
       tourId,
       name: trackName,
-      pageUrl: location.href
+      pageUrl: location.href,
+      stats: readTourStats(data)
     };
 
     if (discoverId) {
@@ -1347,6 +1760,7 @@ import {
    * @param {boolean} [options.makeActive=true] - Whether to set this track as the active export target.
    * @param {boolean} [options.addToList=false] - Whether to add or update this track in the saved list.
    * @param {boolean} [options.recordHistory=false] - Whether this is a fresh detection that should be added to (or moved to the top of) the history.
+   * @param {boolean} [options.batch=false] - Skip saving and rendering (the caller does it once at the end).
    * @returns {{becameActive: boolean, addedToList: boolean, track: Object|null}} Whether the active track changed, whether it was added to the list, and the registered track.
    */
   function registerTrack(reference, options = {}) {
@@ -1366,6 +1780,7 @@ import {
       tourId: reference.tourId || known?.tourId || null,
       name: reference.name || known?.name || "",
       pageUrl: reference.pageUrl || known?.pageUrl || location.href,
+      stats: reference.stats || known?.stats || null,
       lastSeenAt: now
     };
 
@@ -1374,7 +1789,9 @@ import {
       const updated = { ...existing, ...track, lastSeenAt: existing.lastSeenAt };
       if (JSON.stringify(updated) !== JSON.stringify(existing)) {
         state.tracks[existingIndex] = updated;
-        saveTracks();
+        if (!options.batch) {
+          saveTracks();
+        }
       }
     }
 
@@ -1392,7 +1809,9 @@ import {
       }
 
       addedToList = !existing;
-      saveTracks();
+      if (!options.batch) {
+        saveTracks();
+      }
     }
 
     let becameActive = false;
@@ -1413,7 +1832,10 @@ import {
       total: state.tracks.length
     });
 
-    renderTrackList();
+    if (!options.batch) {
+      renderTrackList();
+    }
+
     return { becameActive, addedToList, track };
   }
 
@@ -1456,6 +1878,7 @@ import {
       tourId: track.tourId || previous?.tourId || null,
       name: track.name || previous?.name || "",
       pageUrl: track.pageUrl || previous?.pageUrl || null,
+      stats: track.stats || previous?.stats || null,
       seenAt: options.bump ? Date.now() : (previous?.seenAt ?? Date.now())
     };
 
@@ -1491,7 +1914,8 @@ import {
       && a.resourceName === b.resourceName
       && a.tourId === b.tourId
       && a.name === b.name
-      && a.pageUrl === b.pageUrl;
+      && a.pageUrl === b.pageUrl
+      && JSON.stringify(a.stats || null) === JSON.stringify(b.stats || null);
   }
 
   /**
@@ -1678,8 +2102,9 @@ import {
   }
 
   /**
-   * Downloads all tracks in the saved list sequentially.
-   * Shows progress in the status bar and reports results.
+   * Downloads all tracks in the saved list, one after the other: as
+   * separate files, or as one GPX with a track per tour, depending on the
+   * "Download all" setting. Shows progress in the status bar.
    */
   async function handleDownloadAll() {
     if (state.tracks.length === 0) {
@@ -1689,7 +2114,8 @@ import {
 
     const tracks = [...state.tracks];
     const total = tracks.length;
-    let succeeded = 0;
+    const merged = state.settings.downloadAllMode === "merged";
+    const prepared = [];
     let failed = 0;
 
     try {
@@ -1697,12 +2123,17 @@ import {
 
       for (let i = 0; i < total; i++) {
         const track = tracks[i];
-        const label = track.name || `tour ${track.tourId || ""}`.trim() || "track";
-        setStatus(t("statusDownloadingProgress", i + 1, total, label), "idle");
+        setStatus(t("statusDownloadingProgress", i + 1, total, describeTrack(track)), "idle");
 
         try {
-          await downloadTrack(track);
-          succeeded++;
+          if (merged) {
+            const { tour, metadata } = await prepareTour(track);
+            prepared.push(tour);
+            rememberDownloadedTrack(track, tour, metadata, { makeActive: false });
+          } else {
+            await downloadTrack(track);
+            prepared.push(track);
+          }
         } catch (error) {
           failed++;
           logWarn("download-all:track-failed", {
@@ -1712,15 +2143,41 @@ import {
         }
       }
 
+      if (merged && prepared.length > 0) {
+        const { content, extension, mime } = renderExport(prepared, {
+          format: state.settings.format,
+          creator: getCreator(),
+          units: currentUnits(),
+          name: t("mergedFileTitle", prepared.length)
+        });
+        const filename = mergedFileName(prepared.length, extension);
+        await triggerDownload(filename, content, { mime });
+        setStatus(failed === 0 ? t("statusDownloaded", filename) : t("statusMergedPartial", prepared.length, total, failed), failed === 0 ? "success" : "error");
+        return;
+      }
+
       if (failed === 0) {
-        setStatus(t("statusDownloadedCount", succeeded), "success");
+        setStatus(t("statusDownloadedCount", prepared.length), "success");
       } else {
-        setStatus(t("statusDownloadedPartial", succeeded, total, failed), "error");
+        setStatus(t("statusDownloadedPartial", prepared.length, total, failed), "error");
       }
     } finally {
       setBusy(false);
     }
   }
+
+  /**
+   * Name of the single file of a merged "Download all".
+   * @param {number} count - Number of tracks in the file.
+   * @param {string} [extension="gpx"] - The file extension.
+   * @returns {string} e.g. "komoot-3-tracks-2026-12-02.gpx".
+   */
+  function mergedFileName(count, extension = "gpx") {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    return `komoot-${count}-tracks-${date}.${extension}`;
+  }
+
 
   /**
    * Logs a debug-level message to the console with the extension prefix.
@@ -1833,14 +2290,24 @@ import {
     title.title = t("selectTrackTitle");
     title.addEventListener("click", () => {
       registerTrack(track, { makeActive: true });
-      ensureTrackName(track);
+      ensureTrackDetails(track);
       setStatus(t("statusSelected", describeTrack(track)), "success");
     });
 
     const meta = document.createElement("div");
     meta.className = "komoot-gpx-export-track-meta";
-    const idLabel = track.tourId ? t("idLabel", track.tourId) : t("unknownId");
-    meta.textContent = mode === "history" && track.seenAt ? `${idLabel} \u00b7 ${formatSeenAt(track.seenAt)}` : idLabel;
+    const metaParts = [track.tourId ? t("idLabel", track.tourId) : t("unknownId")];
+    const statsLabel = formatStats(track.stats);
+    if (statsLabel) {
+      metaParts.push(statsLabel);
+    }
+
+    if (mode === "history" && track.seenAt) {
+      metaParts.push(formatSeenAt(track.seenAt));
+    }
+
+    meta.textContent = metaParts.join(" \u00b7 ");
+    ensureTrackDetails(track);
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
@@ -1884,8 +2351,152 @@ import {
     });
     actions.append(downloadButton);
 
-    item.append(title, removeButton, meta, actions);
+    const corner = document.createElement("div");
+    corner.className = "komoot-gpx-export-track-corner";
+    const pageUrl = tourPageUrl(track);
+    if (pageUrl) {
+      corner.append(buildTourLink(pageUrl));
+    }
+
+    corner.append(removeButton);
+    item.append(title, corner, meta, actions);
+    if (item.dataset.active === "true") {
+      const profile = buildProfileElement(track);
+      if (profile) {
+        item.append(profile);
+      }
+    }
+
     return item;
+  }
+
+  /**
+   * Builds the "open on komoot.com" link of a list entry.
+   * @param {string} href - The tour page.
+   * @returns {HTMLAnchorElement} The link (an external-link icon).
+   */
+  function buildTourLink(href) {
+    const link = document.createElement("a");
+    link.className = "komoot-gpx-export-track-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = t("openOnKomoot");
+    link.setAttribute("aria-label", t("openOnKomoot"));
+    link.append(externalLinkIcon());
+    return link;
+  }
+
+  /**
+   * @returns {SVGElement} An "open in new tab" icon.
+   */
+  function externalLinkIcon() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5");
+    svg.append(path);
+    return svg;
+  }
+
+  /**
+   * Formats the statistics of a track for the list: "59,6 km · ↑555 m"
+   * (or miles and feet, see currentUnits).
+   * @param {Object|null} stats - The stored statistics.
+   * @returns {string} The label (empty when unknown).
+   */
+  function formatStats(stats) {
+    if (!stats) {
+      return "";
+    }
+
+    const units = currentUnits();
+    const locale = getUiLanguage();
+    const parts = [];
+    if (stats.distance != null) {
+      parts.push(formatDistance(stats.distance, units, locale));
+    }
+
+    if (stats.elevationUp != null) {
+      parts.push(`\u2191${formatElevation(stats.elevationUp, units, locale)}`);
+    }
+
+    return parts.join(" \u00b7 ");
+  }
+
+
+  /**
+   * Builds the elevation profile of the active track, loading it first if
+   * needed (the list is re-rendered once it is ready).
+   * @param {Object} track - The active track.
+   * @returns {SVGElement|null} The profile, or null while loading or without elevation data.
+   */
+  function buildProfileElement(track) {
+    const key = track.coordinatesUrl;
+    if (!state.profiles.has(key)) {
+      loadProfile(track);
+      return null;
+    }
+
+    const profile = state.profiles.get(key);
+    if (!profile) {
+      return null;
+    }
+
+    const width = 300;
+    const height = 36;
+    const { line, area } = profilePaths(profile, width, height);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "komoot-gpx-export-track-profile");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("role", "img");
+    const units = currentUnits();
+    const label = t("profileLabel", formatElevation(profile.min, units, getUiLanguage()), formatElevation(profile.max, units, getUiLanguage()));
+    svg.setAttribute("aria-label", label);
+
+    const title = document.createElementNS(ns, "title");
+    title.textContent = label;
+    const areaPath = document.createElementNS(ns, "path");
+    areaPath.setAttribute("d", area);
+    areaPath.setAttribute("class", "komoot-gpx-export-profile-area");
+    const linePath = document.createElementNS(ns, "path");
+    linePath.setAttribute("d", line);
+    linePath.setAttribute("class", "komoot-gpx-export-profile-line");
+    linePath.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(title, areaPath, linePath);
+    return svg;
+  }
+
+  /**
+   * Loads the coordinates of a track and caches its elevation profile.
+   * @param {Object} track - The track.
+   */
+  async function loadProfile(track) {
+    const key = track.coordinatesUrl;
+    if (state.pendingProfiles.has(key)) {
+      return;
+    }
+
+    state.pendingProfiles.add(key);
+    let profile = null;
+    try {
+      const coordinates = await fetchJson(key);
+      profile = Array.isArray(coordinates?.items) ? buildElevationProfile(normalizeTrackPoints(coordinates.items)) : null;
+    } catch (error) {
+      logDebug("profile:load-failed", { coordinatesUrl: key, message: error instanceof Error ? error.message : String(error) });
+    }
+
+    state.profiles.set(key, profile);
+    if (state.profiles.size > MAX_CACHED_PROFILES) {
+      state.profiles.delete(state.profiles.keys().next().value);
+    }
+
+    state.pendingProfiles.delete(key);
+    renderTrackList();
   }
 
   /**
@@ -1991,33 +2602,53 @@ import {
   }
 
   /**
-   * Triggers a GPX file download, first attempting via the extension's background
-   * script runtime message, then falling back to an anchor-based download.
+   * Triggers a file download through the background script (downloads API).
+   * When the browser rejects the file name, retries with a name built from
+   * the tour id; when the downloads API is unavailable, falls back to an
+   * anchor-based download.
    * @param {string} filename - The download filename.
-   * @param {string} gpx - The GPX XML content.
+   * @param {string} content - The file content.
+   * @param {Object} [options]
+   * @param {string|null} [options.fallbackName=null] - Name to retry with if `filename` is rejected.
+   * @param {string} [options.mime="application/gpx+xml"] - The MIME type.
    */
-  async function triggerDownload(filename, gpx) {
-    const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
+  async function triggerDownload(filename, content, options = {}) {
+    const { fallbackName = null, mime = "application/gpx+xml" } = options;
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
     const blobUrl = URL.createObjectURL(blob);
 
-    const payload = {
-      type: "komoot-gpx:download",
-      filename,
-      url: blobUrl
-    };
-
     try {
-      const response = await sendRuntimeMessage(payload);
-      if (!response?.ok) {
-        throw new Error(response?.error || "Runtime download failed.");
+      try {
+        await requestDownload(blobUrl, filename);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!fallbackName || fallbackName === filename || !/file ?name/i.test(message)) {
+          throw error;
+        }
+
+        logDebug("download:filename-rejected", { filename, fallbackName, message });
+        await requestDownload(blobUrl, fallbackName);
       }
     } catch (error) {
       logWarn("download:runtime-failed", { error });
-      downloadWithAnchor(filename, gpx);
+      downloadWithAnchor(filename, content, mime);
     } finally {
       // Small delay to ensure the background script has started the download
       // if using the downloads API.
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    }
+  }
+
+  /**
+   * Asks the background script to download a URL.
+   * @param {string} url - The (blob) URL to download.
+   * @param {string} filename - The file name.
+   * @throws {Error} When the background script reports a failure.
+   */
+  async function requestDownload(url, filename) {
+    const response = await sendRuntimeMessage({ type: "komoot-gpx:download", filename, url });
+    if (!response?.ok) {
+      throw new Error(response?.error || "Runtime download failed.");
     }
   }
 
@@ -2070,13 +2701,14 @@ import {
   }
 
   /**
-   * Downloads a GPX file by creating a temporary Blob URL and clicking
-   * a hidden anchor element. Used as a fallback when runtime messaging is unavailable.
+   * Downloads a file by creating a temporary Blob URL and clicking a hidden
+   * anchor element. Used as a fallback when runtime messaging is unavailable.
    * @param {string} filename - The download filename.
-   * @param {string} gpx - The GPX XML content.
+   * @param {string} content - The file content.
+   * @param {string} [mime="application/gpx+xml"] - The MIME type.
    */
-  function downloadWithAnchor(filename, gpx) {
-    const blob = new Blob([gpx], { type: "application/gpx+xml;charset=utf-8" });
+  function downloadWithAnchor(filename, content, mime = "application/gpx+xml") {
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
 

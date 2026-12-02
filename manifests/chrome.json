@@ -34,7 +34,8 @@
     }
   ],
   "action": {
-    "default_title": "__MSG_extName__"
+    "default_title": "__MSG_extName__",
+    "default_popup": "popup.html"
   },
   "web_accessible_resources": [
     {

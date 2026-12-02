@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Komoot GPX</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main id="app">
+    <header class="header">
+      <h1 data-i18n="extName">Komoot GPX Export</h1>
+      <a id="open-komoot" href="https://www.komoot.com/" target="_blank" rel="noopener" data-i18n="popupOpenKomoot">komoot.com</a>
+    </header>
+    <div class="tabs" role="tablist">
+      <button id="tab-saved" type="button" role="tab" aria-controls="list"></button>
+      <button id="tab-history" type="button" role="tab" aria-controls="list"></button>
+    </div>
+    <p id="empty" class="empty" hidden></p>
+    <ul id="list" class="list" role="tabpanel"></ul>
+    <footer class="footer">
+      <button id="download-all" type="button" data-i18n="downloadAll">Download all</button>
+      <p id="status" class="status" aria-live="polite"></p>
+      <p class="hint" data-i18n="popupSettingsHint"></p>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

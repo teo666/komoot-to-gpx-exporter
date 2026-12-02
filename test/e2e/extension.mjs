@@ -13,6 +13,8 @@ export const extensionDir = path.join(rootDir, "dist", "chrome");
 export const TOURS = {
   // Editorial tour (planned): komoot.com/tour/984826729, discover id e984826729.
   planned: { id: "984826729", url: "https://www.komoot.com/it-it/tour/984826729" },
+  // Public recorded tour (tour_recorded, 2026-10-27T07:50:06Z, 16839 s).
+  recorded: { id: "3368123274", url: "https://www.komoot.com/it-it/tour/3368123274" },
   // Smart tour: komoot.com/smarttour/37406527.
   smart: { id: "37406527", url: "https://www.komoot.com/it-it/smarttour/37406527" },
   // Public collection of 10 planned tours.
@@ -46,6 +48,17 @@ export async function launchWithExtension() {
 
   const extensionId = new URL(worker.url()).host;
 
+  // Playwright saves downloads under GUID names: record the file names the
+  // extension asks for.
+  await worker.evaluate(() => {
+    const original = chrome.downloads.download.bind(chrome.downloads);
+    self.__requestedFileNames = [];
+    chrome.downloads.download = (options, ...rest) => {
+      self.__requestedFileNames.push(options.filename);
+      return original(options, ...rest);
+    };
+  });
+
   return {
     context,
     extensionId,
@@ -67,10 +80,33 @@ export async function launchWithExtension() {
  */
 export async function openKomoot(context, url) {
   const page = context.pages()[0] || await context.newPage();
-  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await navigate(page, url);
   await dismissCookieBanner(page);
-  await page.locator("#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
   return page;
+}
+
+/**
+ * Loads a Komoot page and waits for the widget. Komoot's router may start
+ * its own navigation (e.g. after history.back()), which aborts page.goto:
+ * retry once in that case.
+ * @param {import("playwright").Page} page
+ * @param {string} url
+ */
+export async function navigate(page, url) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      break;
+    } catch (error) {
+      if (attempt > 0 || !/interrupted|ERR_ABORTED|frame was detached/i.test(String(error))) {
+        throw error;
+      }
+
+      await page.waitForLoadState("load").catch(() => {});
+    }
+  }
+
+  await page.locator("#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
 }
 
 /**
@@ -159,12 +195,10 @@ export async function waitForDownloads(downloadsDir, known, count = 1, timeout =
 }
 
 /**
- * Returns the names of the downloads recorded by chrome.downloads.
+ * Returns the file names the extension passed to chrome.downloads.download.
  * @param {import("playwright").Worker} worker - The extension service worker.
+ * @returns {Promise<Array<string>>}
  */
 export async function downloadedFileNames(worker) {
-  return worker.evaluate(async () => {
-    const items = await chrome.downloads.search({ orderBy: ["startTime"] });
-    return items.map((item) => item.filename.split(/[\\/]/).pop());
-  });
+  return worker.evaluate(() => self.__requestedFileNames || []);
 }

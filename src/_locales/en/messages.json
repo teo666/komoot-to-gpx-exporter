@@ -254,5 +254,137 @@
   "statusExtensionReloaded": {
     "message": "Extension updated: reload this page to keep using it.",
     "description": "Shown by an old copy of the widget after the extension was reloaded or updated"
+  },
+  "settingsButton": {
+    "message": "Export settings",
+    "description": "Tooltip and label of the settings (gear) button"
+  },
+  "settingsTitle": {
+    "message": "Export settings",
+    "description": "Heading of the settings view"
+  },
+  "settingWaypointsLabel": {
+    "message": "Highlights as waypoints",
+    "description": "Setting: add highlights and POIs as waypoints"
+  },
+  "settingWaypointsHint": {
+    "message": "Add the tour’s highlights and points of interest to the file.",
+    "description": "Explanation of the waypoints setting"
+  },
+  "settingTimesLabel": {
+    "message": "Times for planned tours",
+    "description": "Setting: add estimated times to planned tours"
+  },
+  "settingTimesHint": {
+    "message": "Add Komoot’s estimated times to planned tours. Some apps then treat the file as a completed activity. Recorded tours always keep their real times.",
+    "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Elevation profile: $1 – $2",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation, with unit)"
+  },
+  "settingDownloadAllLabel": {
+    "message": "Download all",
+    "description": "Setting: what Download all produces"
+  },
+  "settingDownloadAllHint": {
+    "message": "One file per track, or a single file with all the tracks.",
+    "description": "Explanation of the Download all setting"
+  },
+  "downloadAllSeparate": {
+    "message": "Separate files",
+    "description": "Download all option: separate files"
+  },
+  "downloadAllMerged": {
+    "message": "One file",
+    "description": "Download all option: one file with all tracks"
+  },
+  "mergedFileTitle": {
+    "message": "Komoot – $1 tracks",
+    "description": "Name written inside a merged GPX file ($1 = number of tracks)"
+  },
+  "statusMergedPartial": {
+    "message": "One file with $1/$2 tracks, $3 failed.",
+    "description": "Status after a merged Download all where some tracks failed"
+  },
+  "addCollection": {
+    "message": "+ Add the whole collection",
+    "description": "Button shown on collection pages"
+  },
+  "addCollectionTitle": {
+    "message": "Add every tour of this collection to the saved list",
+    "description": "Tooltip of the add collection button"
+  },
+  "statusCollectionLoading": {
+    "message": "Loading the collection…",
+    "description": "While the collection is being loaded"
+  },
+  "statusCollectionAdded": {
+    "message": "Added $1 tours from the collection.",
+    "description": "After adding a collection ($1 = number of tours)"
+  },
+  "statusCollectionTruncated": {
+    "message": "Added the first $1 of $2 tours: the saved list holds at most $3.",
+    "description": "After adding part of a collection ($1 added, $2 in the collection, $3 = saved list limit)"
+  },
+  "errorCollectionPrivate": {
+    "message": "This collection is private or does not exist.",
+    "description": "The collection cannot be read"
+  },
+  "errorCollectionEmpty": {
+    "message": "This collection contains no tours.",
+    "description": "The collection contains no tours"
+  },
+  "settingFormatLabel": {
+    "message": "File format",
+    "description": "Setting: file format"
+  },
+  "settingFormatHint": {
+    "message": "GPX works almost everywhere. The route variant adds the planned via points, which navigation devices recompute. TCX is imported by Garmin Connect as a course.",
+    "description": "Explanation of the file format setting"
+  },
+  "formatGpxTrack": {
+    "message": "GPX – track",
+    "description": "File format option"
+  },
+  "formatGpxTrackRoute": {
+    "message": "GPX – track + route",
+    "description": "File format option: track plus route through the via points"
+  },
+  "formatTcx": {
+    "message": "TCX – Garmin course",
+    "description": "File format option: Garmin TCX course"
+  },
+  "popupOpenKomoot": {
+    "message": "Open komoot.com",
+    "description": "Popup link to komoot.com"
+  },
+  "popupSettingsHint": {
+    "message": "Format and export options: ⚙ in the widget on komoot.com.",
+    "description": "Popup footer: where to change the export settings"
+  },
+  "openOnKomoot": {
+    "message": "Open on komoot.com",
+    "description": "Tooltip of the link that opens a saved track on komoot.com"
+  },
+  "settingUnitsLabel": {
+    "message": "Units",
+    "description": "Setting: units of distance and elevation"
+  },
+  "settingUnitsHint": {
+    "message": "For distances and elevation in the lists and in the file description. “Like on Komoot” follows your Komoot settings. GPX and TCX files always store metres.",
+    "description": "Explanation of the units setting"
+  },
+  "unitsAuto": {
+    "message": "Like on Komoot",
+    "description": "Units option: follow Komoot"
+  },
+  "unitsMetric": {
+    "message": "Metric (km, m)",
+    "description": "Units option: metric"
+  },
+  "unitsImperial": {
+    "message": "Imperial (mi, ft)",
+    "description": "Units option: imperial"
   }
 }

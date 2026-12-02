@@ -1,0 +1,456 @@
+{
+ "_embedded": {
+  "items": [
+   {
+    "index": 0,
+    "garmin_category": 51,
+    "type": "poi",
+    "_embedded": {
+     "reference": {
+      "location": {
+       "lat": 43.837284,
+       "lng": 10.506183
+      },
+      "category": 219,
+      "name": "Lucca",
+      "_links": {
+       "self": {
+        "href": "https://api.komoot.de/v007/pois/5alY"
+       },
+       "saved": {
+        "href": "https://api.komoot.de/v007/pois/5alY/saved/{username}",
+        "templated": true
+       },
+       "external_reviews": {
+        "href": "https://api.komoot.de/v007/pois/5alY/external_reviews"
+       }
+      },
+      "id": "5alY",
+      "text_source": "https://en.wikipedia.org/wiki/Lucca_railway_station"
+     }
+    }
+   },
+   {
+    "index": 265,
+    "garmin_category": 38,
+    "type": "highlight",
+    "_embedded": {
+     "reference": {
+      "id": 5048098,
+      "type": "highlight_point",
+      "base_name": "Parrocchia di San Giusto",
+      "name": "San Giusto Parish",
+      "name_translation_metadata": {
+       "original_text": "Parrocchia di San Giusto",
+       "is_automated": true,
+       "language": "en"
+      },
+      "created_at": "2022-09-24T11:58:58.374Z",
+      "changed_at": "2026-07-06T16:02:02.874Z",
+      "sport": "racebike",
+      "routable": true,
+      "start_point": {
+       "lat": 43.841372,
+       "lng": 10.618511,
+       "alt": 23.6
+      },
+      "mid_point": {
+       "lat": 43.841372,
+       "lng": 10.618511,
+       "alt": 23.6
+      },
+      "end_point": {
+       "lat": 43.841372,
+       "lng": 10.618511,
+       "alt": 23.6
+      },
+      "distance": 0,
+      "elevation_up": 0,
+      "elevation_down": 0,
+      "score": 0.86,
+      "wiki_poi_id": "6YRQb",
+      "poor_quality": false,
+      "category": "religious_building",
+      "categories": [
+       "religious_building",
+       "viewpoint",
+       "intermediate",
+       "historical_site",
+       "family_friendly",
+       "religious",
+       "unknown"
+      ],
+      "flagged": false,
+      "short_intro": "A historic church with a prominent bell tower and town views",
+      "_links": {
+       "self": {
+        "href": "https://api.komoot.de/v007/highlights/5048098"
+       },
+       "seasonality": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/seasonality"
+       },
+       "tips": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/tips/"
+       },
+       "images": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/images/"
+       },
+       "recommenders": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/recommenders/"
+       },
+       "creator": {
+        "href": "https://api.komoot.de/v007/users/1511754337202/profile_embedded"
+       },
+       "discover_tours": {
+        "href": "https://api.komoot.de/v007/discover_tours/for_highlight/5048098/"
+       },
+       "bookmark": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/bookmark/{username}",
+        "templated": true
+       },
+       "recommendation": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/recommendation/{username}",
+        "templated": true
+       },
+       "seo_regions": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/seo_regions/"
+       },
+       "content": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/content"
+       },
+       "front_image": {
+        "href": "https://api.komoot.de/v007/highlights/5048098/images/103665837"
+       }
+      }
+     }
+    }
+   },
+   {
+    "index": 615,
+    "garmin_category": 38,
+    "type": "highlight",
+    "_embedded": {
+     "reference": {
+      "id": 1408085,
+      "type": "highlight_point",
+      "base_name": "Pinocchio Cyclist Sculpture, Collodi",
+      "name": "Pinocchio Cyclist Sculpture, Collodi",
+      "created_at": "2020-05-23T11:29:04.792Z",
+      "changed_at": "2026-07-09T18:35:05.055Z",
+      "sport": "racebike",
+      "routable": true,
+      "start_point": {
+       "lat": 43.898256,
+       "lng": 10.65257,
+       "alt": 118
+      },
+      "mid_point": {
+       "lat": 43.898256,
+       "lng": 10.65257,
+       "alt": 118
+      },
+      "end_point": {
+       "lat": 43.898256,
+       "lng": 10.65257,
+       "alt": 118
+      },
+      "distance": 0,
+      "elevation_up": 0,
+      "elevation_down": 0,
+      "score": 0.83,
+      "wiki_poi_id": "X7AG",
+      "poor_quality": false,
+      "category": "man_made_monument",
+      "categories": [
+       "man_made_monument",
+       "family_friendly",
+       "other_man_made",
+       "historical_site"
+      ],
+      "flagged": false,
+      "_links": {
+       "self": {
+        "href": "https://api.komoot.de/v007/highlights/1408085"
+       },
+       "master": {
+        "href": "https://api.komoot.de/v007/highlights/4528718"
+       },
+       "seasonality": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/seasonality"
+       },
+       "tips": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/tips/"
+       },
+       "images": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/images/"
+       },
+       "recommenders": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/recommenders/"
+       },
+       "creator": {
+        "href": "https://api.komoot.de/v007/users/1047547976822/profile_embedded"
+       },
+       "discover_tours": {
+        "href": "https://api.komoot.de/v007/discover_tours/for_highlight/1408085/"
+       },
+       "bookmark": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/bookmark/{username}",
+        "templated": true
+       },
+       "recommendation": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/recommendation/{username}",
+        "templated": true
+       },
+       "seo_regions": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/seo_regions/"
+       },
+       "content": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/content"
+       },
+       "front_image": {
+        "href": "https://api.komoot.de/v007/highlights/1408085/images/56477999"
+       }
+      }
+     }
+    }
+   },
+   {
+    "index": 716,
+    "garmin_category": 38,
+    "type": "highlight",
+    "_embedded": {
+     "reference": {
+      "id": 211445,
+      "type": "highlight_segment",
+      "base_name": "Panoramic View of Petrognano",
+      "name": "Panoramic View of Petrognano",
+      "created_at": "2017-02-14T19:05:46.437Z",
+      "changed_at": "2026-05-18T02:35:51.017Z",
+      "sport": "racebike",
+      "routable": true,
+      "start_point": {
+       "lat": 43.904127,
+       "lng": 10.627636,
+       "alt": 321.6
+      },
+      "mid_point": {
+       "lat": 43.902574,
+       "lng": 10.632342,
+       "alt": 328.2
+      },
+      "end_point": {
+       "lat": 43.903395,
+       "lng": 10.636866,
+       "alt": 305.8
+      },
+      "distance": 872,
+      "elevation_up": 9,
+      "elevation_down": 24,
+      "score": 0.91,
+      "wiki_poi_id": "7ioE1",
+      "poor_quality": false,
+      "category": "viewpoint",
+      "categories": [
+       "viewpoint",
+       "family_friendly"
+      ],
+      "flagged": false,
+      "intro": "<p>The Panoramic View of Petrognano offers a quintessential Tuscan vista, showcasing the region's iconic rolling hills, lush vineyards, and ancient olive groves. Situated in the heart of Tuscany, Italy, this viewpoint provides expansive scenes of the picturesque landscape between Florence and Siena, often encompassing charming medieval villages and a patchwork of fields. While Petrognano itself is a village, the area is renowned for its diverse panoramic views rather than a single designated spot, with some locations offering glimpses towards Lucca and even the Ligurian coast from an elevation of approximately 350 meters.</p>\n\n<p>Visitors consistently praise the stunning scenery and the wonderfully scenic stretches found throughout the Petrognano area. The views are described as beautiful and expansive, providing a serene backdrop for outdoor activities. Many are captivated by the classic Tuscan landscape, which includes historical structures and natural beauty, making it a truly memorable experience for those exploring the region.</p>\n\n<p>Before heading out to experience the Panoramic View of Petrognano, it's advisable to wear comfortable footwear suitable for walking or cycling, as many routes traverse varied terrain. The area is generally accessible, with some road sections offering great views, making it suitable for both directions of travel. While specific parking details for a single viewpoint are not always available, visitors often find parking within or near the village of Petrognano or at local farmhouses and accommodations, which serve as excellent starting points for exploration.</p>\n\n<p>The best time to visit Petrognano for its panoramic views is often during spring or early autumn when the weather is pleasant, and the landscape is particularly vibrant. This region is ideal for various outdoor activities, including hiking, cycling, and leisurely walks, allowing visitors to fully immerse themselves in the natural beauty. The family-friendly nature of many trails around Petrognano makes it a great destination for all ages to enjoy the fresh air and stunning vistas.</p>\n\n<p>Many hikers and cyclists enjoy exploring the network of trails and quiet roads that wind through the hills surrounding Petrognano. These routes often lead past historical landmarks, such as the site of the lost medieval town of Semifonte, adding a rich historical dimension to the natural beauty. The views from these trails frequently feature the iconic cypress trees, vineyards, and olive groves that define the Tuscan landscape, offering a truly immersive experience.</p>\n\n<p>The experience of visiting the Panoramic View of Petrognano is often described as tranquil and relaxing, with many visitors highlighting the peaceful atmosphere. The views in the direction of Lucca are particularly noted by those exploring the area, offering a different perspective of the Tuscan countryside. Whether you're enjoying a leisurely stroll or a more energetic cycle, the beauty of the landscape makes every moment worthwhile.</p>\n\n<p>To discover the best routes and plan your visit to the Panoramic View of Petrognano, hikers and cyclists can utilize komoot's extensive route planner. This allows you to find trails that suit your preferred activity, whether it's a gentle family-friendly walk or a more challenging cycling adventure through the Chianti hills. Exploring the natural features near Petrognano, including its historical sites and local wineries, is an excellent way to experience the authentic charm of Tuscany.</p>",
+      "short_intro": "Tuscan landscape vista with rolling hills, vineyards, and olive groves",
+      "faq": [
+       {
+        "question": "What is the typical hiking difficulty to reach the panoramic views around Petrognano?",
+        "answer": "<p>The area around Petrognano offers a range of routes. While some sections involve varied terrain suitable for more energetic cycling adventures, many trails are considered <em>family-friendly</em> and gentle. The difficulty largely depends on the specific path chosen, but generally, you can find options for leisurely walks as well as more challenging hikes through the Chianti hills.</p>"
+       },
+       {
+        "question": "Are there specific family-friendly routes suitable for younger children near Petrognano?",
+        "answer": "<p>Yes, the region is known for its family-friendly nature, with many trails suitable for all ages. These routes often wind through vineyards and olive groves on relatively gentle terrain, allowing families to enjoy the stunning Tuscan landscape together. Look for paths that are clearly marked as easy or suitable for walks rather than strenuous hikes.</p>"
+       },
+       {
+        "question": "Is there dedicated parking directly at the Panoramic View of Petrognano, or should I park elsewhere?",
+        "answer": "<p>There isn't a single designated 'Panoramic View of Petrognano' with dedicated parking, as the area offers diverse viewpoints. Visitors typically find parking within or near the village of Petrognano itself, or at local farmhouses and accommodations that serve as starting points for exploration. It's advisable to check specific route starting points for parking availability.</p>"
+       },
+       {
+        "question": "What historical landmarks can be seen from the Petrognano panoramic views?",
+        "answer": "<p>From various panoramic points around Petrognano, you can often spot historical structures and the rich tapestry of the Tuscan landscape. Notably, the area is close to the site of the lost medieval town of Semifonte. The views may also encompass charming medieval villages and, depending on the specific location, even a reproduction of the Dome Chapel in Florence, built where Semifonte once stood.</p>"
+       },
+       {
+        "question": "What are the seasonal weather conditions like for visiting Petrognano's panoramic views?",
+        "answer": "<p>The best times to visit are generally spring and early autumn, when the weather is pleasant and the landscape is vibrant. Summers can be hot, with temperatures often exceeding 30°C (86°F), while winters are milder but can be damp and chilly, with occasional fog. Always check the local forecast before your visit and dress in layers, especially if hiking.</p>"
+       },
+       {
+        "question": "Are dogs allowed on the trails and at the panoramic viewpoints around Petrognano?",
+        "answer": "<p>Generally, dogs are welcome on many of the outdoor trails in the Chianti region, including those around Petrognano. However, it's always best to keep them on a leash, especially in areas with wildlife or near private property. Please ensure you clean up after your pet to maintain the natural beauty of the area for all visitors.</p>"
+       },
+       {
+        "question": "Are there any cafes, restaurants, or accommodation options directly at or very close to the panoramic views?",
+        "answer": "<p>While there might not be establishments directly at every panoramic spot, the village of Petrognano and its surrounding area, including Barberino Val d'Elsa, offer various options. You'll find charming local cafes, traditional Tuscan restaurants, and numerous farmhouses (agriturismi) and villas providing accommodation, often with their own beautiful views. These serve as excellent bases for exploring the viewpoints.</p>"
+       },
+       {
+        "question": "What natural features should I look out for when enjoying the panoramic views near Petrognano?",
+        "answer": "<p>The views are defined by quintessential Tuscan landscapes. You'll see rolling hills, extensive vineyards, ancient olive groves, and iconic cypress trees lining roads and hilltops. The patchwork of fields below and the distant medieval architecture also contribute to the stunning natural and cultural tapestry of the region.</p>"
+       },
+       {
+        "question": "Is public transport available to reach Petrognano from nearby towns like Barberino Val d'Elsa?",
+        "answer": "<p>Public transport options to Petrognano can be limited. While there might be local bus services connecting larger towns like Barberino Val d'Elsa, direct routes to specific viewpoints or the smaller hamlets of Petrognano may be infrequent or non-existent. Renting a car is often the most convenient way to explore the diverse panoramic views and surrounding areas at your own pace.</p>"
+       },
+       {
+        "question": "Are there any permits required for hiking or accessing the panoramic viewpoints in the Chianti region around Petrognano?",
+        "answer": "<p>No, generally, no specific permits are required for hiking or accessing the public panoramic viewpoints and trails in the Chianti region around Petrognano. The area is open for visitors to explore. However, always respect private property and follow local regulations, especially if you venture onto paths that cross private land.</p>"
+       },
+       {
+        "question": "What is the approximate elevation of the panoramic viewpoints around Petrognano?",
+        "answer": "<p>The general area of Petrognano, particularly viewpoints offering expansive vistas, can reach an altitude of approximately 350 meters (1,150 feet). This elevation provides excellent perspectives over the surrounding Tuscan landscape, including views towards Lucca and, on very clear days, even a glimpse of the Ligurian coast.</p>"
+       }
+      ],
+      "_links": {
+       "self": {
+        "href": "https://api.komoot.de/v007/highlights/211445"
+       },
+       "seasonality": {
+        "href": "https://api.komoot.de/v007/highlights/211445/seasonality"
+       },
+       "tips": {
+        "href": "https://api.komoot.de/v007/highlights/211445/tips/"
+       },
+       "images": {
+        "href": "https://api.komoot.de/v007/highlights/211445/images/"
+       },
+       "recommenders": {
+        "href": "https://api.komoot.de/v007/highlights/211445/recommenders/"
+       },
+       "creator": {
+        "href": "https://api.komoot.de/v007/users/379611953925/profile_embedded"
+       },
+       "discover_tours": {
+        "href": "https://api.komoot.de/v007/discover_tours/for_highlight/211445/"
+       },
+       "bookmark": {
+        "href": "https://api.komoot.de/v007/highlights/211445/bookmark/{username}",
+        "templated": true
+       },
+       "recommendation": {
+        "href": "https://api.komoot.de/v007/highlights/211445/recommendation/{username}",
+        "templated": true
+       },
+       "seo_regions": {
+        "href": "https://api.komoot.de/v007/highlights/211445/seo_regions/"
+       },
+       "content": {
+        "href": "https://api.komoot.de/v007/highlights/211445/content"
+       },
+       "coordinates": {
+        "href": "https://api.komoot.de/v007/highlights/211445/coordinates"
+       },
+       "front_image": {
+        "href": "https://api.komoot.de/v007/highlights/211445/images/54862531"
+       }
+      }
+     }
+    }
+   },
+   {
+    "index": 1281,
+    "garmin_category": 43,
+    "type": "highlight",
+    "_embedded": {
+     "reference": {
+      "id": 168406,
+      "type": "highlight_point",
+      "base_name": "Salita di Arsina",
+      "name": "Arsina Climb",
+      "name_translation_metadata": {
+       "original_text": "Salita di Arsina",
+       "is_automated": true,
+       "language": "en"
+      },
+      "created_at": "2016-08-06T12:42:33.537Z",
+      "changed_at": "2026-02-12T14:22:00.248Z",
+      "sport": "racebike",
+      "routable": true,
+      "start_point": {
+       "lat": 43.887232,
+       "lng": 10.508594,
+       "alt": 119.7
+      },
+      "mid_point": {
+       "lat": 43.887232,
+       "lng": 10.508594,
+       "alt": 119.7
+      },
+      "end_point": {
+       "lat": 43.887232,
+       "lng": 10.508594,
+       "alt": 119.7
+      },
+      "distance": 0,
+      "elevation_up": 0,
+      "elevation_down": 0,
+      "score": 0.87,
+      "poor_quality": false,
+      "category": "climb",
+      "categories": [
+       "climb",
+       "trail",
+       "intermediate",
+       "viewpoint"
+      ],
+      "flagged": false,
+      "short_intro": "A Tuscan cycling climb through vineyards, olive groves, and panoramic views",
+      "_links": {
+       "self": {
+        "href": "https://api.komoot.de/v007/highlights/168406"
+       },
+       "seasonality": {
+        "href": "https://api.komoot.de/v007/highlights/168406/seasonality"
+       },
+       "tips": {
+        "href": "https://api.komoot.de/v007/highlights/168406/tips/"
+       },
+       "images": {
+        "href": "https://api.komoot.de/v007/highlights/168406/images/"
+       },
+       "recommenders": {
+        "href": "https://api.komoot.de/v007/highlights/168406/recommenders/"
+       },
+       "creator": {
+        "href": "https://api.komoot.de/v007/users/227519682710/profile_embedded"
+       },
+       "discover_tours": {
+        "href": "https://api.komoot.de/v007/discover_tours/for_highlight/168406/"
+       },
+       "bookmark": {
+        "href": "https://api.komoot.de/v007/highlights/168406/bookmark/{username}",
+        "templated": true
+       },
+       "recommendation": {
+        "href": "https://api.komoot.de/v007/highlights/168406/recommendation/{username}",
+        "templated": true
+       },
+       "seo_regions": {
+        "href": "https://api.komoot.de/v007/highlights/168406/seo_regions/"
+       },
+       "content": {
+        "href": "https://api.komoot.de/v007/highlights/168406/content"
+       },
+       "front_image": {
+        "href": "https://api.komoot.de/v007/highlights/168406/images/428466"
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "https://api.komoot.de/v007/tours/984826729/timeline/"
+  }
+ },
+ "page": {
+  "size": 5,
+  "totalElements": 5,
+  "totalPages": 1,
+  "number": 0
+ }
+}
