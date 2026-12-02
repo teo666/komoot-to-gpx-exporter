@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   buildReferenceFromTourId,
+  canonicalTourUrl,
   extractDiscoverTourId,
   isListPath,
   parseCoordinatesUrl,
@@ -156,5 +157,13 @@ describe("API URL parsing", () => {
     assert.equal(toAbsoluteUrl("   ", "https://x.test/"), null);
     assert.equal(withShareToken(`${API}/tours/1/`, null), `${API}/tours/1/`);
     assert.equal(withShareToken(null, "t"), null);
+  });
+});
+
+describe("canonicalTourUrl", () => {
+  test("tour and smart tour pages, no share token", () => {
+    assert.equal(canonicalTourUrl({ tourId: "1", resourceName: "tours" }), "https://www.komoot.com/tour/1");
+    assert.equal(canonicalTourUrl({ tourId: "2", resourceName: "smart_tours" }), "https://www.komoot.com/smarttour/2");
+    assert.equal(canonicalTourUrl({ tourId: null }), null);
   });
 });

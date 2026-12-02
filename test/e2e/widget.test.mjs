@@ -57,6 +57,9 @@ describe("widget on komoot.com", () => {
     // The API translates names into the browser language (en-US here).
     assertContains(download.text, /<trk><name>[^<]*Lucca[^<]*<\/name>/);
     assert.ok(!download.text.includes("<time>"), "planned tours must not get estimated times");
+    assertContains(download.text, /creator="Komoot GPX Export \d+\.\d+\.\d+"/);
+    assertContains(download.text, /<metadata><name>[^<]*Lucca[^<]*<\/name><desc>59\.6 km · ↑555 m · ↓555 m · 2:46 h<\/desc><link href="https:\/\/www\.komoot\.com\/tour\/984826729">/);
+    assertContains(download.text, /<type>racebike<\/type>/);
     const points = download.text.match(/<trkpt /g) || [];
     assert.ok(points.length > 1000, `expected many track points, got ${points.length}`);
     await waitForStatus(page, /\.gpx/);

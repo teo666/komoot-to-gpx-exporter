@@ -111,7 +111,8 @@ The extension centralizes the Komoot API version in a constant `API_VERSION`. Th
 ### GPX Construction Details
 
 - **Namespace**: `http://www.topografix.com/GPX/1/1`
-- **Metadata**: Includes the tour name and the `sourceUrl` (the Komoot page where the track was found).
+- **Model**: `buildTourModel` (`src/lib/tour.js`) turns coordinates and metadata into a format-neutral tour (name, type, sport, start time, distance, duration, elevation, canonical Komoot URL, points, waypoints); `buildGpx` (`src/lib/gpx.js`) serializes one or more tours.
+- **Metadata**: `<metadata>` has the name, a language-neutral summary in `<desc>` ("59.6 km · ↑555 m · ↓555 m · 2:46 h"), a `<link>` to the canonical tour page (`komoot.com/tour/<id>` or `/smarttour/<id>`, never with the share token), the start `<time>` (recorded tours only) and the `<bounds>`. Each `<trk>` repeats name, summary and link and carries the Komoot sport as `<type>` (e.g. `racebike`, `hike`). The `creator` attribute includes the extension version. Element order follows the GPX 1.1 schema; the unit tests validate the output against the official XSD.
 - **Points**: Each `<trkpt>` includes `lat`, `lon`, and optionally `<ele>` (elevation) and `<time>`.
 - **Times**: Komoot's `t` is an offset in milliseconds from the start of the tour (the last point's `t` equals `duration` × 1000), and the start is the metadata `date`. Recorded tours (`type: "tour_recorded"`) get `<time>` = `date + t`. Planned and smart tours only have Komoot's estimated times, which Strava or Garmin Connect would take for a real activity, so they get none by default. The type comes from `type` (`/tours/<id>/`) or from the JSON in `source` (`/discover_tours/<id>`).
 

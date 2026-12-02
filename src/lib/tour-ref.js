@@ -251,3 +251,18 @@ export function parseCoordinatesUrl(url, base) {
     tourId: match[2]
   };
 }
+
+/**
+ * Returns the public komoot.com page of a tour, without share token (the
+ * link ends up in files that may be shared with others).
+ * @param {{resourceName?: string|null, tourId?: string|null}} reference - A track reference.
+ * @returns {string|null} The page URL, or null without a tour id.
+ */
+export function canonicalTourUrl(reference) {
+  if (!reference?.tourId) {
+    return null;
+  }
+
+  const path = reference.resourceName === "smart_tours" ? "smarttour" : "tour";
+  return `https://www.komoot.com/${path}/${reference.tourId}`;
+}

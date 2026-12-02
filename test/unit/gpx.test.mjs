@@ -1,56 +1,29 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { buildGpx, escapeXml, normalizeTrackPoints, offsetTime } from "../../src/lib/gpx.js";
-import { readStartTime } from "../../src/lib/tour.js";
+import { buildGpx, escapeXml } from "../../src/lib/gpx.js";
+import { buildTourModel } from "../../src/lib/tour.js";
 import { fixture, hasXmllint, xmllint } from "./helpers.mjs";
 
-describe("normalizeTrackPoints", () => {
-  test("keeps valid points, elevation optional", () => {
-    assert.deepEqual(normalizeTrackPoints([
-      { lat: 1, lng: 2, alt: 3, t: 0 },
-      { lat: "4", lng: "5" },
-      { lat: "x", lng: 1 },
-      null,
-      { lat: 6, lng: 7, alt: null }
-    ]), [
-      { lat: 1, lng: 2, ele: 3, time: null },
-      { lat: 4, lng: 5, ele: null, time: null },
-      { lat: 6, lng: 7, ele: null, time: null }
-    ]);
-  });
+const skipXml = !hasXmllint && "xmllint not installed";
 
-  test("real coordinates", () => {
-    const { items } = fixture("planned-coordinates");
-    const points = normalizeTrackPoints(items);
-    assert.equal(points.length, items.length);
-    assert.deepEqual(points[0], { lat: 43.837514, lng: 10.506205, ele: 14.6, time: null });
+/** Planned editorial tour, as downloaded from /tour/984826729. */
+function plannedTour(name) {
+  return buildTourModel({
+    reference: { tourId: "984826729", resourceName: "tours", pageUrl: "https://www.komoot.com/it-it/tour/984826729?ref=x" },
+    items: fixture("planned-coordinates").items,
+    metadata: fixture("planned-tour"),
+    name
   });
-});
+}
 
-describe("timestamps", () => {
-  test("offsetTime adds Komoot's millisecond offset to the start", () => {
-    const start = Date.parse("2026-10-27T07:50:06.000Z");
-    assert.equal(offsetTime(start, 0), "2026-10-27T07:50:06.000Z");
-    assert.equal(offsetTime(start, 1500), "2026-10-27T07:50:07.500Z");
-    assert.equal(offsetTime(null, 1500), null);
-    assert.equal(offsetTime(start, -1), null);
-    assert.equal(offsetTime(start, undefined), null);
-    assert.equal(offsetTime(start, "x"), null);
+/** Public recorded tour. */
+function recordedTour() {
+  return buildTourModel({
+    reference: { tourId: "3368123274", resourceName: "tours" },
+    items: fixture("recorded-coordinates").items,
+    metadata: fixture("recorded-tour")
   });
-
-  test("no times without a start time (planned tours)", () => {
-    const points = normalizeTrackPoints(fixture("planned-coordinates").items);
-    assert.ok(points.every((point) => point.time === null));
-  });
-
-  test("recorded tour: first point at `date`, last at `date + duration`", () => {
-    const metadata = fixture("recorded-tour");
-    const points = normalizeTrackPoints(fixture("recorded-coordinates").items, { startTime: readStartTime(metadata) });
-    assert.equal(points[0].time, "2026-10-27T07:50:06.000Z");
-    assert.equal(points.at(-1).time, new Date(Date.parse(metadata.date) + metadata.duration * 1000).toISOString());
-    assert.ok(points.every((point, index) => index === 0 || point.time >= points[index - 1].time));
-  });
-});
+}
 
 describe("escapeXml", () => {
   test("escapes the five XML entities", () => {
@@ -58,39 +31,59 @@ describe("escapeXml", () => {
   });
 });
 
-describe("buildGpx", () => {
-  const trackPoints = normalizeTrackPoints(fixture("planned-coordinates").items);
-  const gpx = buildGpx({
-    name: "Lucca <loop> & hills",
-    trackPoints,
-    sourceUrl: "https://www.komoot.com/tour/984826729?a=1&b=2"
+describe("buildGpx – planned tour", () => {
+  const tour = plannedTour("Lucca <loop> & hills");
+  const gpx = buildGpx([tour], { creator: "Komoot GPX Export 1.2.3" });
+
+  test("header and creator", () => {
+    assert.ok(gpx.startsWith('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Komoot GPX Export 1.2.3"'));
   });
 
-  test("header, escaped name and link", () => {
-    assert.ok(gpx.startsWith('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"'));
-    assert.ok(gpx.includes("<name>Lucca &lt;loop&gt; &amp; hills</name>"));
-    assert.ok(gpx.includes('<link href="https://www.komoot.com/tour/984826729?a=1&amp;b=2" />'));
+  test("metadata: escaped name, summary, canonical link, bounds, no time", () => {
+    const metadata = gpx.match(/<metadata>(.*?)<\/metadata>/)[1];
+    assert.ok(metadata.startsWith("<name>Lucca &lt;loop&gt; &amp; hills</name><desc>59.6 km · ↑555 m · ↓555 m · 2:46 h</desc>"));
+    assert.ok(metadata.includes('<link href="https://www.komoot.com/tour/984826729"><text>komoot</text></link>'));
+    assert.match(metadata, /<bounds minlat="43\.\d+" minlon="10\.\d+" maxlat="43\.\d+" maxlon="10\.\d+"\/>$/);
+    assert.ok(!metadata.includes("<time>"));
   });
 
-  test("one trkpt per point, in order", () => {
-    assert.equal(gpx.match(/<trkpt /g).length, trackPoints.length);
+  test("track: name, desc, link, sport type, one trkpt per point", () => {
+    assert.match(gpx, /<trk><name>Lucca &lt;loop&gt; &amp; hills<\/name><desc>[^<]+<\/desc><link href="[^"]+"><text>komoot<\/text><\/link><type>racebike<\/type><trkseg>/);
+    assert.equal(gpx.match(/<trkpt /g).length, tour.points.length);
     assert.ok(gpx.includes('<trkpt lat="43.837514" lon="10.506205"><ele>14.6</ele></trkpt>'));
   });
 
-  test("is valid against the GPX 1.1 schema", { skip: !hasXmllint && "xmllint not installed" }, () => {
+  test("is valid against the GPX 1.1 schema", { skip: skipXml }, () => {
     const result = xmllint(gpx, "gpx11.xsd");
     assert.ok(result.ok, result.output);
   });
+});
 
-  test("recorded tour with times is valid against the schema", { skip: !hasXmllint && "xmllint not installed" }, () => {
-    const metadata = fixture("recorded-tour");
-    const recorded = buildGpx({
-      name: metadata.name,
-      trackPoints: normalizeTrackPoints(fixture("recorded-coordinates").items, { startTime: readStartTime(metadata) }),
-      sourceUrl: "https://www.komoot.com/tour/3368123274"
-    });
-    assert.ok(recorded.includes('<ele>601.1</ele><time>2026-10-27T07:50:06.000Z</time>'));
-    const result = xmllint(recorded, "gpx11.xsd");
+describe("buildGpx – recorded tour", () => {
+  const gpx = buildGpx(recordedTour());
+
+  test("metadata time is the start of the recording", () => {
+    assert.match(gpx, /<\/link><time>2026-10-27T07:50:06\.000Z<\/time><bounds /);
+    assert.ok(gpx.includes('<ele>601.1</ele><time>2026-10-27T07:50:06.000Z</time>'));
+    assert.ok(gpx.includes("<type>mtb_easy</type>"));
+  });
+
+  test("is valid against the GPX 1.1 schema", { skip: skipXml }, () => {
+    const result = xmllint(gpx, "gpx11.xsd");
+    assert.ok(result.ok, result.output);
+  });
+});
+
+describe("buildGpx – several tours", () => {
+  const gpx = buildGpx([plannedTour(), recordedTour()], { name: "My tours" });
+
+  test("one track per tour, generic metadata", () => {
+    assert.equal(gpx.match(/<trk>/g).length, 2);
+    assert.match(gpx, /<metadata><name>My tours<\/name><bounds /);
+  });
+
+  test("is valid against the GPX 1.1 schema", { skip: skipXml }, () => {
+    const result = xmllint(gpx, "gpx11.xsd");
     assert.ok(result.ok, result.output);
   });
 });
