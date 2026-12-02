@@ -30,6 +30,8 @@ src/
   background.js     downloads through the browser downloads API
   _locales/         UI translations
 test/
+  unit/             unit tests of src/lib (node --test)
+  fixtures/         real Komoot API responses, GPX 1.1 schema
   e2e/              end-to-end tests of the built extension on komoot.com
 icons/              extension icons
 store/              store listing texts, screenshots and their generator
@@ -54,6 +56,16 @@ The build creates:
 
 - `dist/chrome` and `dist/firefox`: unpacked extensions, to load during development
 - `dist/komoot-gpx-chrome-<version>.zip` and `dist/komoot-gpx-firefox-<version>.zip`: packages to upload to the Chrome Web Store and AMO, with `manifest.json` at the archive root and the version read from the manifest
+
+### Unit tests
+
+```bash
+pnpm test
+```
+
+They cover the pure modules of `src/lib/` with real Komoot API responses saved in `test/fixtures/`, and check that the versions and the translations are consistent. The generated GPX is validated against the official GPX 1.1 schema when `xmllint` is installed.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the unit tests, the build and `web-ext lint` on every pull request; the end-to-end tests run on demand (Run workflow → e2e).
 
 ### End-to-end tests
 

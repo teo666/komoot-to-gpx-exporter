@@ -1,0 +1,147 @@
+{
+ "page": {
+  "size": 24,
+  "totalElements": 10,
+  "totalPages": 1,
+  "number": 0
+ },
+ "_links": {
+  "self": {
+   "href": "https://api.komoot.de/v007/collections/2526528/compilation/?page=0&limit=24"
+  }
+ },
+ "_embedded": {
+  "items": [
+   {
+    "id": 1416206151,
+    "type": "tour_planned",
+    "name": "Bohemian Forest Tour",
+    "status": "public",
+    "date": "2026-01-28T12:47:56.278Z",
+    "sport": "mtb",
+    "distance": 36571.24713455524,
+    "duration": 9239,
+    "elevation_up": 699.0782558965705,
+    "elevation_down": 699.0782558965708,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":1416206151,\"version\":[11056,20240112,\"8.2.5\"]}"
+   },
+   {
+    "id": 1422143556,
+    "type": "tour_planned",
+    "name": "Passauer-Land-Rundfahrt",
+    "status": "public",
+    "date": "2024-01-25T08:29:46.323Z",
+    "sport": "touringbicycle",
+    "distance": 76653.38381461475,
+    "duration": 15377,
+    "elevation_up": 643.4110782312745,
+    "elevation_down": 648.9819936862989,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":1422143556,\"version\":[11112,20240119,\"8.2.5\"]}"
+   },
+   {
+    "id": 1426338017,
+    "type": "tour_planned",
+    "name": "Grafenau Nature Tour",
+    "status": "public",
+    "date": "2026-01-28T13:00:49.341Z",
+    "sport": "touringbicycle",
+    "distance": 64689.58363154724,
+    "duration": 20367,
+    "elevation_up": 1379.2825009404391,
+    "elevation_down": 1379.0583247494028,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":1426338017,\"version\":[11146,20240126,\"8.2.5\"]}"
+   },
+   {
+    "id": 2672620445,
+    "type": "tour_planned",
+    "name": "Zum Schwellhäusl in der Ferienregion Nationalpark",
+    "status": "public",
+    "date": "2025-11-07T09:13:28.670Z",
+    "sport": "touringbicycle",
+    "distance": 8212.730447989936,
+    "duration": 2354,
+    "elevation_up": 296.8808038686668,
+    "elevation_down": 296.88080386866704,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2672620445,\"version\":[17552,20251031,\"9.3.6\"]}"
+   },
+   {
+    "id": 2672608810,
+    "type": "tour_planned",
+    "name": "Luckner Runde Cham",
+    "status": "public",
+    "date": "2025-11-07T09:05:32.713Z",
+    "sport": "touringbicycle",
+    "distance": 24914.840088699864,
+    "duration": 5065,
+    "elevation_up": 121.00749814644638,
+    "elevation_down": 120.92191953017874,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2672608810,\"version\":[17552,20251031,\"9.3.6\"]}"
+   },
+   {
+    "id": 2709744679,
+    "type": "tour_planned",
+    "name": "Leinenradweg im Wegscheider Land",
+    "status": "public",
+    "date": "2026-01-28T14:28:51.259Z",
+    "sport": "touringbicycle",
+    "distance": 41285.95368895692,
+    "duration": 10946,
+    "elevation_up": 725.7318151409414,
+    "elevation_down": 721.3688443092926,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2709744679,\"version\":[17813,20251205,\"9.4.1\"]}"
+   },
+   {
+    "id": 2709847251,
+    "type": "tour_planned",
+    "name": "„Tag des Sports“-Tour auf den Dreisessel im Bayerischen Wald",
+    "status": "public",
+    "date": "2026-01-28T14:54:10.243Z",
+    "sport": "mtb",
+    "distance": 10945.03374049502,
+    "duration": 6110,
+    "elevation_up": 643.6726184160179,
+    "elevation_down": 20.703618745729955,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2709847251,\"version\":[17813,20251205,\"9.4.1\"]}"
+   },
+   {
+    "id": 2709858353,
+    "type": "tour_planned",
+    "name": "JUBILÄUMSTOUR #ENGLMO925 – Rund um Sankt Englmar im Bayerischen Wald",
+    "status": "public",
+    "date": "2026-01-28T15:18:56.825Z",
+    "sport": "mtb",
+    "distance": 31055.371738461636,
+    "duration": 10201,
+    "elevation_up": 877.3669821930524,
+    "elevation_down": 876.140738768402,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2709858353,\"version\":[17813,20251205,\"9.4.1\"]}"
+   },
+   {
+    "id": 2764492527,
+    "type": "tour_planned",
+    "name": "Rund ums Zellertal – Mit Aussicht & Einkehr im Bayerischen Wald",
+    "status": "public",
+    "date": "2026-01-28T12:38:14.963Z",
+    "sport": "mtb",
+    "distance": 33796.5723702134,
+    "duration": 9917,
+    "elevation_up": 815.9297698666649,
+    "elevation_down": 816.0694991279668,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2764492527,\"version\":[18148,20260123,\"9.4.7\"]}"
+   },
+   {
+    "id": 2797768204,
+    "type": "tour_planned",
+    "name": "Burgentour (Nr. 37) im Viechtacher Land im Bayerischen Wald",
+    "status": "public",
+    "date": "2026-02-25T13:36:27.259Z",
+    "sport": "mtb",
+    "distance": 45558.48772108998,
+    "duration": 13746,
+    "elevation_up": 956.5824205660053,
+    "elevation_down": 947.6250591003584,
+    "source": "{\"api\":\"de.komoot.routing-api/import\",\"type\":\"tour_planned\",\"id\":2797768204,\"version\":[18363,20260221,\"9.4.13\"]}"
+   }
+  ]
+ }
+}
