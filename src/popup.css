@@ -143,6 +143,11 @@ a:focus-visible {
   text-decoration: underline;
 }
 
+.item-link-icon {
+  color: var(--kge-accent);
+  font-weight: 400;
+}
+
 .item-meta {
   font-size: 11px;
   color: var(--kge-muted);
