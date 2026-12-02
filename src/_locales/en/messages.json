@@ -278,5 +278,9 @@
   "settingTimesHint": {
     "message": "Add Komoot’s estimated times to planned tours. Some apps then treat the file as a completed activity. Recorded tours always keep their real times.",
     "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Elevation profile: $1–$2 m",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
   }
 }

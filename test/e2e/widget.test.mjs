@@ -127,6 +127,20 @@ describe("widget on komoot.com", () => {
     await widget(page, "#komoot-gpx-export-settings").click();
   });
 
+  test("list shows statistics and the profile of the active track", async () => {
+    const page = browser.context.pages()[0];
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    const meta = widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-meta").first();
+    await page.waitForFunction(() => /km/.test(document.getElementById("komoot-gpx-export-host")?.shadowRoot?.querySelector("#komoot-gpx-export-track-list .komoot-gpx-export-track-meta")?.textContent || ""), null, { timeout: 15000 });
+    assert.match(await meta.textContent(), /ID 984826729 · 59[.,]6 km · ↑555 m/);
+    await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-title").first().click();
+    await widget(page, "#komoot-gpx-export-track-list li[data-active='true'] svg.komoot-gpx-export-track-profile").waitFor({ timeout: 15000 });
+    if (process.env.SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.SCREENSHOTS}/list.png` });
+    }
+  });
+
   test("adds a smart tour by ID", async () => {
     const page = browser.context.pages()[0];
     await widget(page, "#komoot-gpx-export-by-id").click();

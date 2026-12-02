@@ -278,5 +278,9 @@
   "settingTimesHint": {
     "message": "Aggiunge ai tour pianificati gli orari stimati da Komoot. Alcune app trattano poi il file come un’attività svolta. I tour registrati mantengono sempre gli orari reali.",
     "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Profilo altimetrico: $1–$2 m",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
   }
 }

@@ -278,5 +278,9 @@
   "settingTimesHint": {
     "message": "Añade a las rutas planificadas los tiempos estimados por Komoot. Algunas apps tratarán el archivo como una actividad realizada. Las rutas grabadas conservan siempre sus horas reales.",
     "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Perfil de elevación: $1–$2 m",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
   }
 }

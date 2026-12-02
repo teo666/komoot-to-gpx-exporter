@@ -177,3 +177,26 @@ function finiteOrNull(value) {
   const number = value == null ? NaN : Number(value);
   return Number.isFinite(number) ? number : null;
 }
+
+/**
+ * The compact statistics stored with saved and history entries.
+ * @param {Object|null} metadata - Tour metadata (or a collection item).
+ * @returns {{distance: number|null, elevationUp: number|null, elevationDown: number|null, duration: number|null, sport: string|null, type: string|null}|null}
+ *   The statistics, or null when the metadata has none.
+ */
+export function readTourStats(metadata) {
+  if (!metadata || typeof metadata !== "object") {
+    return null;
+  }
+
+  const stats = {
+    distance: finiteOrNull(metadata.distance),
+    elevationUp: finiteOrNull(metadata.elevation_up ?? metadata.uphill),
+    elevationDown: finiteOrNull(metadata.elevation_down ?? metadata.downhill),
+    duration: finiteOrNull(metadata.duration),
+    sport: typeof metadata.sport === "string" ? metadata.sport : null,
+    type: readTourType(metadata)
+  };
+
+  return stats.distance == null && stats.elevationUp == null && stats.duration == null ? null : stats;
+}
