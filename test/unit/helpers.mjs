@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,28 +16,23 @@ export function fixture(name) {
 }
 
 /**
- * Tells whether xmllint is installed (macOS and GitHub's Ubuntu runners have it).
+ * XML schema validation is always available: it runs libxml2 compiled to
+ * WebAssembly (xmllint-wasm), so results do not depend on the system.
  */
-export const hasXmllint = spawnSync("xmllint", ["--version"]).status === 0;
+export const hasXmllint = true;
 
 /**
- * Validates an XML document with xmllint, optionally against an XSD schema.
+ * Validates an XML document against an XSD schema of test/fixtures.
  * @param {string} xml - The document.
- * @param {string} [schema] - Schema file name in test/fixtures.
+ * @param {string} schema - Schema file name in test/fixtures.
  * @returns {{ok: boolean, output: string}}
  */
 export function xmllint(xml, schema) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "komoot-gpx-xml-"));
   const file = path.join(dir, "doc.xml");
   writeFileSync(file, xml);
-  const args = ["--noout"];
-  if (schema) {
-    args.push("--schema", path.join(fixturesDir, schema));
-  }
-
-  args.push(file);
   try {
-    execFileSync("xmllint", args, { stdio: "pipe" });
+    execFileSync(process.execPath, [path.join(rootDir, "test", "unit", "validate-xml.mjs"), file, path.join(fixturesDir, schema)], { stdio: "pipe" });
     return { ok: true, output: "" };
   } catch (error) {
     return { ok: false, output: String(error.stderr || error.message) };

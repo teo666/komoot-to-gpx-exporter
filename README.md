@@ -63,7 +63,7 @@ The build creates:
 pnpm test
 ```
 
-They cover the pure modules of `src/lib/` with real Komoot API responses saved in `test/fixtures/`, and check that the versions and the translations are consistent. The generated GPX is validated against the official GPX 1.1 schema when `xmllint` is installed.
+They cover the pure modules of `src/lib/` with real Komoot API responses saved in `test/fixtures/`, and check that the versions and the translations are consistent. The generated GPX is validated against the official GPX 1.1 schema with libxml2 compiled to WebAssembly (`xmllint-wasm`), so no system tool is needed.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the unit tests, the build and `web-ext lint` on every pull request; the end-to-end tests run on demand (Run workflow → e2e).
 

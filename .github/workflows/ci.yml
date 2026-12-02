@@ -26,8 +26,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Install xmllint (GPX schema validation)
-        run: command -v xmllint || (sudo apt-get update && sudo apt-get install -y libxml2-utils)
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec web-ext lint --source-dir dist/firefox
