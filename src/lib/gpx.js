@@ -12,6 +12,7 @@ const DEFAULT_CREATOR = "Komoot GPX Export";
  * @param {Object} [options]
  * @param {string} [options.creator] - The `creator` attribute (app name and version).
  * @param {string} [options.name] - Document name (defaults to the tour name for a single tour).
+ * @param {"metric"|"imperial"} [options.units="metric"] - Units of the <desc> summaries (coordinates and elevations are always metres).
  * @param {boolean} [options.route=false] - Also write a <rte> through the planned via points,
  *   for navigation devices that recompute the route (Garmin, Wahoo…).
  * @returns {string} The complete GPX XML document.
@@ -23,7 +24,7 @@ export function buildGpx(tours, options = {}) {
 
   const metadata = [
     element("name", name),
-    single ? optionalElement("desc", formatTourSummary(single)) : "",
+    single ? optionalElement("desc", formatTourSummary(single, options.units)) : "",
     single?.url ? linkElement(single.url) : "",
     optionalElement("time", single?.time),
     boundsElement(list.flatMap((tour) => tour.points))
@@ -31,7 +32,7 @@ export function buildGpx(tours, options = {}) {
 
   const waypoints = list.flatMap((tour) => tour.waypoints || []).map(waypointElement).join("");
   const routes = options.route ? list.filter((tour) => tour.via?.length >= 2).map(routeElement).join("") : "";
-  const tracks = list.map(trackElement).join("");
+  const tracks = list.map((tour) => trackElement(tour, options.units)).join("");
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -47,9 +48,10 @@ export function buildGpx(tours, options = {}) {
 /**
  * One <trk> with a single segment.
  * @param {Object} tour - A tour model.
+ * @param {"metric"|"imperial"} [units] - Units of the summary.
  * @returns {string}
  */
-function trackElement(tour) {
+function trackElement(tour, units) {
   const points = tour.points
     .map((point) => `<trkpt lat="${point.lat}" lon="${point.lng}">${optionalElement("ele", point.ele)}${optionalElement("time", point.time)}</trkpt>`)
     .join("");
@@ -57,7 +59,7 @@ function trackElement(tour) {
   return [
     "<trk>",
     element("name", tour.name),
-    optionalElement("desc", formatTourSummary(tour)),
+    optionalElement("desc", formatTourSummary(tour, units)),
     tour.url ? linkElement(tour.url) : "",
     optionalElement("type", tour.sport),
     `<trkseg>${points}</trkseg>`,

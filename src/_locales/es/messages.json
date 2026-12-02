@@ -280,8 +280,8 @@
     "description": "Explanation of the planned-tour times setting"
   },
   "profileLabel": {
-    "message": "Perfil de elevación: $1–$2 m",
-    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
+    "message": "Perfil de elevación: $1 – $2",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation, with unit)"
   },
   "settingDownloadAllLabel": {
     "message": "Descargar todas",
@@ -366,5 +366,25 @@
   "openOnKomoot": {
     "message": "Abrir en komoot.com",
     "description": "Tooltip of the link that opens a saved track on komoot.com"
+  },
+  "settingUnitsLabel": {
+    "message": "Unidades",
+    "description": "Setting: units of distance and elevation"
+  },
+  "settingUnitsHint": {
+    "message": "Para distancias y desnivel en las listas y en la descripción del archivo. «Como en Komoot» sigue tus ajustes de Komoot. Los archivos GPX y TCX siempre guardan metros.",
+    "description": "Explanation of the units setting"
+  },
+  "unitsAuto": {
+    "message": "Como en Komoot",
+    "description": "Units option: follow Komoot"
+  },
+  "unitsMetric": {
+    "message": "Métricas (km, m)",
+    "description": "Units option: metric"
+  },
+  "unitsImperial": {
+    "message": "Imperiales (mi, ft)",
+    "description": "Units option: imperial"
   }
 }

@@ -23,6 +23,8 @@ Tutti i punti sono implementati in PR impilate (ognuna parte dal branch della pr
 | 3.2 Collection | #18 | `MAX_TRACKS` = 100 |
 | 3.3 Formati | #19 | KML escluso |
 | 3.4 Popup | #20 | |
+| Link alla pagina Komoot | #22 | richiesta dopo la prova manuale |
+| Unità di misura | #23 | "Come su Komoot" legge `kmtx.session.metric` dalla pagina |
 | 2.2 Fetch dal background | – | non implementato: il popup legge l'API da una pagina dell'estensione con i cookie; resta da verificare con un utente loggato su un tour privato |
 
 ## Fatti verificati sull'API (2 dic 2026)

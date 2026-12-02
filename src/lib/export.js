@@ -19,6 +19,7 @@ export const FORMATS = Object.freeze({
  * @param {string} [options.format="gpx-track"] - A key of FORMATS.
  * @param {string} [options.creator] - App name and version.
  * @param {string} [options.name] - Document name for several tours.
+ * @param {"metric"|"imperial"} [options.units] - Units of human-readable summaries.
  * @returns {{content: string, extension: string, mime: string}}
  */
 export function renderExport(tours, options = {}) {
@@ -26,7 +27,7 @@ export function renderExport(tours, options = {}) {
   const { extension, mime } = FORMATS[format];
   const content = format === "tcx"
     ? buildTcx(tours)
-    : buildGpx(tours, { creator: options.creator, name: options.name, route: format === "gpx-track-route" });
+    : buildGpx(tours, { creator: options.creator, name: options.name, units: options.units, route: format === "gpx-track-route" });
 
   return { content, extension, mime };
 }
