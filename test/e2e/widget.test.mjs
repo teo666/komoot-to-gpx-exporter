@@ -236,4 +236,28 @@ describe("widget on komoot.com", () => {
 
     await setFormat("gpx-track");
   });
+
+  test("toolbar popup lists the tracks and downloads them", async () => {
+    const popup = await browser.context.newPage();
+    await popup.setViewportSize({ width: 400, height: 640 });
+    await popup.goto(`chrome-extension://${browser.extensionId}/popup.html`);
+    await popup.locator("#list li").first().waitFor();
+    assert.ok(await popup.locator("#list li").count() >= 12);
+    assert.match(await popup.locator("#list .item-meta").first().textContent(), /km/);
+
+    await popup.locator("#tab-history").click();
+    assert.ok(await popup.locator("#list li").count() >= 2);
+    await popup.locator("#tab-saved").click();
+
+    await popup.locator(".item-download").first().click();
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assertContains(download.text, /<gpx version="1\.1"/);
+    assertContains(download.text, /<trkpt /);
+    await popup.waitForFunction(() => document.getElementById("status").dataset.state === "success", null, { timeout: 20000 });
+    if (process.env.SCREENSHOTS) {
+      await popup.screenshot({ path: `${process.env.SCREENSHOTS}/popup.png` });
+    }
+
+    await popup.close();
+  });
 });
