@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Export Komoot tours to GPX in one click, with a tour history, a persistent saved list and add-by-link. Runs fully in your browser.",
+    "message": "Export Komoot tours to GPX or Garmin TCX in one click, with history, saved list, collections and waypoints. Runs in your browser.",
     "description": "Extension description"
   },
   "headerHint": {

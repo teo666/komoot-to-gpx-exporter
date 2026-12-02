@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Exporta rutas de Komoot a GPX con un clic, con historial, lista guardada persistente y añadir por enlace. Todo en tu navegador.",
+    "message": "Exporta rutas de Komoot a GPX o TCX de Garmin con un clic: historial, lista guardada, colecciones y waypoints. Todo en local.",
     "description": "Extension description"
   },
   "headerHint": {
