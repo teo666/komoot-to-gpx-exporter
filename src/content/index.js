@@ -1,7 +1,7 @@
 import { fetchCollectionTours, readPageCollection } from "../lib/collection.js";
 import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
-import { GPX_MIME, buildGpx } from "../lib/gpx.js";
+import { FORMATS, renderExport } from "../lib/export.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
 import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
 import { fetchTimelineItems, timelineUrl, timelineWaypoints } from "../lib/timeline.js";
@@ -1340,6 +1340,16 @@ import {
    */
   function settingControls() {
     return [
+      {
+        key: "format",
+        label: t("settingFormatLabel"),
+        hint: t("settingFormatHint"),
+        options: [
+          { value: "gpx-track", label: t("formatGpxTrack") },
+          { value: "gpx-track-route", label: t("formatGpxTrackRoute") },
+          { value: "tcx", label: t("formatTcx") }
+        ]
+      },
       { key: "includeWaypoints", label: t("settingWaypointsLabel"), hint: t("settingWaypointsHint") },
       { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") },
       {
@@ -1552,7 +1562,8 @@ import {
       setStatus(t("statusPreparing", describeTrack(track)), "idle");
       registerTrack(track, { makeActive: true });
       await downloadTrack(track);
-      setStatus(t("statusDownloaded", buildFileName(track.name || `komoot-tour-${track.tourId || "track"}`)), "success");
+      const { extension } = FORMATS[state.settings.format] || FORMATS["gpx-track"];
+      setStatus(t("statusDownloaded", buildFileName(track.name || `komoot-tour-${track.tourId || "track"}`, extension)), "success");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : t("errorExportFailed"), "error");
     } finally {
@@ -1663,10 +1674,10 @@ import {
    */
   async function downloadTrack(reference) {
     const { tour, metadata } = await prepareTour(reference);
-    const gpx = buildGpx([tour], { creator: getCreator() });
-    await triggerDownload(buildFileName(tour.name), gpx, {
-      fallbackName: fallbackFileName(reference.tourId),
-      mime: GPX_MIME
+    const { content, extension, mime } = renderExport([tour], { format: state.settings.format, creator: getCreator() });
+    await triggerDownload(buildFileName(tour.name, extension), content, {
+      fallbackName: fallbackFileName(reference.tourId, extension),
+      mime
     });
 
     rememberDownloadedTrack(reference, tour, metadata);
@@ -2147,9 +2158,13 @@ import {
       }
 
       if (merged && prepared.length > 0) {
-        const filename = mergedFileName(prepared.length);
-        const gpx = buildGpx(prepared, { creator: getCreator(), name: t("mergedFileTitle", prepared.length) });
-        await triggerDownload(filename, gpx, { mime: GPX_MIME });
+        const { content, extension, mime } = renderExport(prepared, {
+          format: state.settings.format,
+          creator: getCreator(),
+          name: t("mergedFileTitle", prepared.length)
+        });
+        const filename = mergedFileName(prepared.length, extension);
+        await triggerDownload(filename, content, { mime });
         setStatus(failed === 0 ? t("statusDownloaded", filename) : t("statusMergedPartial", prepared.length, total, failed), failed === 0 ? "success" : "error");
         return;
       }
@@ -2167,12 +2182,13 @@ import {
   /**
    * Name of the single file of a merged "Download all".
    * @param {number} count - Number of tracks in the file.
+   * @param {string} [extension="gpx"] - The file extension.
    * @returns {string} e.g. "komoot-3-tracks-2026-12-02.gpx".
    */
-  function mergedFileName(count) {
+  function mergedFileName(count, extension = "gpx") {
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
-    return `komoot-${count}-tracks-${date}.gpx`;
+    return `komoot-${count}-tracks-${date}.${extension}`;
   }
 
 

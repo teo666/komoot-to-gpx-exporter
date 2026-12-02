@@ -124,6 +124,7 @@ export function buildTourModel({ reference, items, metadata = null, name, option
   const startTime = readStartTime(metadata);
   const withTimes = shouldIncludeTimes(type, options);
   const metadataName = typeof metadata?.name === "string" ? metadata.name.trim() : "";
+  const points = normalizeTrackPoints(items, { startTime: withTimes ? startTime : null });
 
   return {
     id: reference?.tourId || (metadata?.id != null ? String(metadata.id) : null),
@@ -137,9 +138,38 @@ export function buildTourModel({ reference, items, metadata = null, name, option
     elevationUp: finiteOrNull(metadata?.elevation_up ?? metadata?.uphill),
     elevationDown: finiteOrNull(metadata?.elevation_down ?? metadata?.downhill),
     url: canonicalTourUrl(reference) || reference?.pageUrl || null,
-    points: normalizeTrackPoints(items, { startTime: withTimes ? startTime : null }),
+    points,
+    via: readViaPoints(metadata, points),
     waypoints: []
   };
+}
+
+/**
+ * Reads the points a planned tour was routed through (start, via points,
+ * end) from the metadata `path`: `[{index, location: {lat, lng}}]`, where
+ * `index` points into the coordinates. Recorded tours have none.
+ * @param {Object|null} metadata - Tour metadata.
+ * @param {Array<{ele: number|null}>} points - The track points (for elevations).
+ * @returns {Array<{lat: number, lng: number, ele: number|null}>} The route points.
+ */
+export function readViaPoints(metadata, points = []) {
+  if (!Array.isArray(metadata?.path)) {
+    return [];
+  }
+
+  const via = [];
+  for (const step of metadata.path) {
+    const lat = Number(step?.location?.lat);
+    const lng = Number(step?.location?.lng);
+    if (step?.location?.lat == null || step?.location?.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      continue;
+    }
+
+    const ele = Number.isInteger(step.index) ? points[step.index]?.ele ?? null : null;
+    via.push({ lat, lng, ele });
+  }
+
+  return via.length >= 2 ? via : [];
 }
 
 /**

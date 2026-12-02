@@ -288,7 +288,7 @@
     "description": "Setting: what Download all produces"
   },
   "settingDownloadAllHint": {
-    "message": "Un file per traccia, oppure un unico file GPX con una traccia per tour.",
+    "message": "Un file per traccia, oppure un unico file con tutte le tracce.",
     "description": "Explanation of the Download all setting"
   },
   "downloadAllSeparate": {
@@ -296,8 +296,8 @@
     "description": "Download all option: separate files"
   },
   "downloadAllMerged": {
-    "message": "Un unico file GPX",
-    "description": "Download all option: one merged GPX file"
+    "message": "Un unico file",
+    "description": "Download all option: one file with all tracks"
   },
   "mergedFileTitle": {
     "message": "Komoot – $1 tracce",
@@ -334,5 +334,25 @@
   "errorCollectionEmpty": {
     "message": "Questa raccolta non contiene tour.",
     "description": "The collection contains no tours"
+  },
+  "settingFormatLabel": {
+    "message": "Formato del file",
+    "description": "Setting: file format"
+  },
+  "settingFormatHint": {
+    "message": "Il GPX funziona quasi ovunque. La variante con percorso aggiunge i punti di passaggio pianificati, che i navigatori ricalcolano. Il TCX viene importato da Garmin Connect come percorso (course).",
+    "description": "Explanation of the file format setting"
+  },
+  "formatGpxTrack": {
+    "message": "GPX – traccia",
+    "description": "File format option"
+  },
+  "formatGpxTrackRoute": {
+    "message": "GPX – traccia + percorso",
+    "description": "File format option: track plus route through the via points"
+  },
+  "formatTcx": {
+    "message": "TCX – percorso Garmin",
+    "description": "File format option: Garmin TCX course"
   }
 }

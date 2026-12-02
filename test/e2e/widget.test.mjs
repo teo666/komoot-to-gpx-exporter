@@ -207,4 +207,33 @@ describe("widget on komoot.com", () => {
     await navigate(page, TOURS.planned.url);
     assert.equal(await widget(page, "#komoot-gpx-export-collection").isHidden(), true);
   });
+
+  test("file formats: TCX course and GPX track + route", async () => {
+    const page = browser.context.pages()[0];
+    await expandWidget(page);
+    const setFormat = async (format) => {
+      await widget(page, "#komoot-gpx-export-settings").click();
+      await widget(page, "[data-setting='format']").selectOption(format);
+      await widget(page, "#komoot-gpx-export-settings").click();
+      await widget(page, "#komoot-gpx-export-tab-saved").click();
+    };
+    const downloadFirst = async () => {
+      await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-download").first().click();
+      const [download] = await waitForDownloads(browser.downloadsDir, seen);
+      return { ...download, name: (await downloadedFileNames(browser.worker)).at(-1) };
+    };
+
+    await setFormat("tcx");
+    const tcx = await downloadFirst();
+    assert.match(tcx.name, /\.tcx$/);
+    assertContains(tcx.text, /<TrainingCenterDatabase [^>]+><Courses><Course><Name>[^<]{1,15}<\/Name><Lap>/);
+    assertContains(tcx.text, /<CoursePoint><Name>/);
+
+    await setFormat("gpx-track-route");
+    const route = await downloadFirst();
+    assert.match(route.name, /\.gpx$/);
+    assertContains(route.text, /<rte><name>[^<]+<\/name>.*<rtept /);
+
+    await setFormat("gpx-track");
+  });
 });
