@@ -260,4 +260,31 @@ describe("widget on komoot.com", () => {
 
     await popup.close();
   });
+
+  test("every entry links to its page on komoot.com", async () => {
+    const page = browser.context.pages()[0];
+    await navigate(page, TOURS.planned.url);
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-tab-history").click();
+    const links = await widget(page, "#komoot-gpx-export-history-list a.komoot-gpx-export-track-link").evaluateAll((elements) => elements.map((element) => element.href));
+    assert.ok(links.includes("https://www.komoot.com/tour/984826729"), links.join(" | "));
+    assert.ok(links.includes("https://www.komoot.com/smarttour/37406527"), links.join(" | "));
+    if (process.env.SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.SCREENSHOTS}/links.png` });
+    }
+
+    const [opened] = await Promise.all([
+      browser.context.waitForEvent("page"),
+      widget(page, "#komoot-gpx-export-history-list a.komoot-gpx-export-track-link").first().click()
+    ]);
+    await opened.waitForLoadState("domcontentloaded");
+    assert.match(opened.url(), /komoot\.com\/(it-it\/)?(tour|smarttour)\/\d+/);
+    await opened.close();
+
+    const popup = await browser.context.newPage();
+    await popup.goto(`chrome-extension://${browser.extensionId}/popup.html`);
+    await popup.locator("#list a.item-title").first().waitFor();
+    assert.match(await popup.locator("#list a.item-title").first().getAttribute("href"), /^https:\/\/www\.komoot\.com\/(tour|smarttour)\/\d+$/);
+    await popup.close();
+  });
 });

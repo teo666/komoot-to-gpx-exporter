@@ -5,6 +5,7 @@ import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { renderExport } from "../lib/export.js";
 import { ExportError, prepareTour } from "../lib/prepare.js";
 import { SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
+import { tourPageUrl } from "../lib/tour-ref.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 const LIST_KEYS = { saved: "komootGpxTracks", history: "komootGpxHistory" };
@@ -80,12 +81,16 @@ function buildItem(track) {
   const item = document.createElement("li");
   item.className = "item";
 
-  const title = document.createElement("a");
+  const pageUrl = tourPageUrl(track);
+  const title = document.createElement(pageUrl ? "a" : "span");
   title.className = "item-title";
   title.textContent = track.name || `komoot-tour-${track.tourId || "track"}`;
-  title.href = track.pageUrl && /^https:\/\/www\.komoot\.com\//.test(track.pageUrl) ? track.pageUrl : "https://www.komoot.com/";
-  title.target = "_blank";
-  title.rel = "noopener";
+  if (pageUrl) {
+    title.href = pageUrl;
+    title.target = "_blank";
+    title.rel = "noopener noreferrer";
+    title.title = t("openOnKomoot");
+  }
 
   const meta = document.createElement("span");
   meta.className = "item-meta";
@@ -97,6 +102,14 @@ function buildItem(track) {
   button.textContent = t("download");
   button.disabled = state.busy;
   button.addEventListener("click", () => downloadOne(track));
+
+  if (pageUrl) {
+    const icon = document.createElement("span");
+    icon.className = "item-link-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "\u2197";
+    title.append(" ", icon);
+  }
 
   item.append(title, meta, button);
   return item;

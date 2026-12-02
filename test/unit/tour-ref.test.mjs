@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   buildReferenceFromTourId,
   canonicalTourUrl,
+  tourPageUrl,
   extractDiscoverTourId,
   isListPath,
   parseCoordinatesUrl,
@@ -166,5 +167,15 @@ describe("canonicalTourUrl", () => {
     assert.equal(canonicalTourUrl({ tourId: "1", resourceName: "tours" }), "https://www.komoot.com/tour/1");
     assert.equal(canonicalTourUrl({ tourId: "2", resourceName: "smart_tours" }), "https://www.komoot.com/smarttour/2");
     assert.equal(canonicalTourUrl({ tourId: null }), null);
+  });
+});
+
+describe("tourPageUrl", () => {
+  test("canonical page, keeping the share token of private tours", () => {
+    assert.equal(tourPageUrl(buildReferenceFromTourId("123", "tour")), "https://www.komoot.com/tour/123");
+    assert.equal(tourPageUrl(buildReferenceFromTourId("e984826729")), "https://www.komoot.com/tour/984826729");
+    assert.equal(tourPageUrl(buildReferenceFromTourId("37406527", "discover")), "https://www.komoot.com/smarttour/37406527");
+    assert.equal(tourPageUrl(buildReferenceFromTourId("5", "tour", "tok_1")), "https://www.komoot.com/tour/5?share_token=tok_1");
+    assert.equal(tourPageUrl({ coordinatesUrl: "https://x.test/c" }), null);
   });
 });

@@ -15,6 +15,7 @@ import {
   parseTourIdInput,
   readPageTour as readPageTourAt,
   toAbsoluteUrl,
+  tourPageUrl,
   withShareToken
 } from "../lib/tour-ref.js";
 
@@ -2317,7 +2318,15 @@ import {
     });
     actions.append(downloadButton);
 
-    item.append(title, removeButton, meta, actions);
+    const corner = document.createElement("div");
+    corner.className = "komoot-gpx-export-track-corner";
+    const pageUrl = tourPageUrl(track);
+    if (pageUrl) {
+      corner.append(buildTourLink(pageUrl));
+    }
+
+    corner.append(removeButton);
+    item.append(title, corner, meta, actions);
     if (item.dataset.active === "true") {
       const profile = buildProfileElement(track);
       if (profile) {
@@ -2326,6 +2335,37 @@ import {
     }
 
     return item;
+  }
+
+  /**
+   * Builds the "open on komoot.com" link of a list entry.
+   * @param {string} href - The tour page.
+   * @returns {HTMLAnchorElement} The link (an external-link icon).
+   */
+  function buildTourLink(href) {
+    const link = document.createElement("a");
+    link.className = "komoot-gpx-export-track-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = t("openOnKomoot");
+    link.setAttribute("aria-label", t("openOnKomoot"));
+    link.append(externalLinkIcon());
+    return link;
+  }
+
+  /**
+   * @returns {SVGElement} An "open in new tab" icon.
+   */
+  function externalLinkIcon() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5");
+    svg.append(path);
+    return svg;
   }
 
   /**

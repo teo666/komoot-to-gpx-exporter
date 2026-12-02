@@ -362,5 +362,9 @@
   "popupSettingsHint": {
     "message": "Format and export options: ⚙ in the widget on komoot.com.",
     "description": "Popup footer: where to change the export settings"
+  },
+  "openOnKomoot": {
+    "message": "Open on komoot.com",
+    "description": "Tooltip of the link that opens a saved track on komoot.com"
   }
 }
