@@ -181,7 +181,37 @@ L = {
 
 NAMES = {"en": "English", "it": "Italiano", "es": "Español", "de": "Deutsch", "fr": "Français"}
 
-EXTRA = """## Release notes 0.2.0
+EXTRA = """## Release notes 0.3.0
+
+**English** (AMO "Release notes" / CWS changelog)
+
+```text
+• Recorded tours now export with their real timestamps.
+• Richer GPX files: tour summary, link to the tour, sport type, and the highlights and points of interest as waypoints.
+• New formats: GPX with the planned route for navigation devices, and TCX courses for Garmin.
+• Settings panel (⚙): file format, units (like on Komoot, metric or imperial), waypoints, estimated times for planned tours.
+• Download all saved tracks as separate files or in a single file.
+• Add a whole Komoot collection to your saved tracks in one click (up to 100 tracks).
+• Distance, climb and elevation profile in the lists, and a link back to each tour on komoot.com.
+• Toolbar popup: your saved tracks and history, downloadable from any page.
+• Safer file names, faster tour detection while browsing Komoot.
+```
+
+**Italiano**
+
+```text
+• I tour registrati ora vengono esportati con gli orari reali.
+• File GPX più completi: riepilogo del tour, link al tour, tipo di sport, e gli highlight e i punti di interesse come waypoint.
+• Nuovi formati: GPX con il percorso pianificato per i navigatori, e percorsi TCX per Garmin.
+• Pannello impostazioni (⚙): formato del file, unità di misura (come su Komoot, metriche o imperiali), waypoint, orari stimati per i tour pianificati.
+• Scarica tutte le tracce salvate come file separati o in un unico file.
+• Aggiungi un'intera raccolta Komoot alle tracce salvate con un clic (fino a 100 tracce).
+• Distanza, dislivello e profilo altimetrico nelle liste, e un link per tornare a ogni tour su komoot.com.
+• Popup nella barra degli strumenti: tracce salvate e cronologia, scaricabili da qualsiasi pagina.
+• Nomi dei file più sicuri, riconoscimento dei tour più rapido mentre navighi su Komoot.
+```
+
+## Release notes 0.2.0
 
 **English** (AMO "Release notes" / CWS changelog)
 
