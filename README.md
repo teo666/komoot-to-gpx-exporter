@@ -1,43 +1,56 @@
-# Komoot GPX Extension
+# Komoot GPX Export
 
-This repository contains a minimal scaffold for a Chrome and Firefox extension that exports Komoot tours to GPX.
+A Chrome and Firefox extension (desktop and Firefox for Android) that exports Komoot tours as GPX files.
 
-## What is included
+## Features
 
-- content script that scans the loaded page for a Komoot coordinates API URL
-- single floating widget, fixed bottom-left by default, collapsible and draggable (mouse and touch); its position, collapsed state and tab are remembered
-- saved tracks persist across page reloads and are synced between open Komoot tabs
-- persistent history of every track seen on Komoot (History tab), so tracks stay reachable even when Komoot serves them from its cache without a new request
-- "+ ID" button to add a track by typing its Komoot tour ID or pasting a tour link
-- UI in English, Italian, Spanish, German and French (follows the browser language; strings live in `src/_locales/<lang>/messages.json`)
-- GPX generation and filename sanitization in the content script
-- background download bridge using the browser downloads API
-- build script that emits separate `dist/chrome` and `dist/firefox` extension folders, plus store-ready zip packages
+- Detects the tour open on komoot.com: regular tours (`/tour/<id>`), editorial and smart tours (`focusedTour`, `/smarttour/<id>`), and private tours shared through a `share_token` link
+- One floating widget, bottom-left by default. It can be collapsed and dragged with mouse or touch, and it remembers its position, collapsed state and active tab
+- Quick-add button in the collapsed widget, to save the open tour without expanding the panel
+- **Saved** list: tracks to download one at a time or all at once. It survives page reloads and stays in sync between open Komoot tabs
+- **History** of every track seen on Komoot, so a track stays reachable even when Komoot serves it from its cache without a new request
+- **+ ID**: add a track by typing its tour ID or pasting a Komoot link
+- UI in English, Italian, Spanish, German and French. It follows the browser language; the strings are in `src/_locales/<lang>/messages.json`
+- No data collection: the extension only talks to `api.komoot.de` (see [PRIVACY.md](PRIVACY.md))
+
+How it works, including network interception, persistence and the Komoot API endpoints it uses, is described in [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## Project layout
 
 ```text
-manifests/
-  chrome.json
-  firefox.json
+manifests/          per-browser manifest.json (chrome.json, firefox.json)
 scripts/
-  build.mjs
+  build.mjs         builds dist/<target> and the store zips
+  generate-icons.mjs
 src/
-  background.js
-  content.css
-  content.js
+  content.js        widget, track discovery, GPX generation
+  content.css       widget styles (loaded into a Shadow DOM)
+  page-hook.js      fetch/XHR interception in the page context
+  background.js     downloads through the browser downloads API
+  _locales/         UI translations
+icons/              extension icons
+store/              store listing texts, screenshots and their generator
+docs/               improvement plan and design notes
 ```
 
-## Build
+## Development
+
+Requirements: Node.js 20 or later and [pnpm](https://pnpm.io). The pnpm version is pinned in `package.json` (`packageManager`); `corepack enable` installs the right one.
 
 ```bash
-npm run build
+pnpm install
 ```
 
-This creates:
+```bash
+pnpm build
+```
 
-- `dist/chrome` and `dist/firefox`: unpacked extensions, to load for development
-- `dist/komoot-gpx-chrome-<version>.zip` and `dist/komoot-gpx-firefox-<version>.zip`: packages to upload to the Chrome Web Store and AMO (`manifest.json` at the archive root, version read from the manifest)
+The build creates:
+
+- `dist/chrome` and `dist/firefox`: unpacked extensions, to load during development
+- `dist/komoot-gpx-chrome-<version>.zip` and `dist/komoot-gpx-firefox-<version>.zip`: packages to upload to the Chrome Web Store and AMO, with `manifest.json` at the archive root and the version read from the manifest
+
+The version is kept in three places, which must match: `package.json`, `manifests/chrome.json` and `manifests/firefox.json`.
 
 ## Load the extension
 
@@ -55,11 +68,4 @@ This creates:
 3. Click Load Temporary Add-on.
 4. Select `dist/firefox/manifest.json`.
 
-## Current assumptions
-
-- content scripts run on `https://www.komoot.com/*`
-- the coordinates URL can be found in the loaded HTML or inline script payloads
-- Komoot coordinate items follow `{ lat, lng, alt, t }`
-- timestamps are optional and emitted only when they can be converted safely
-
-Adjust the manifest match patterns and the discovery logic once you verify the exact Komoot page variants you want to support.
+After rebuilding, reload the extension and then the Komoot tabs. A tab that is not reloaded keeps the old copy of the widget, which shows a "reload this page" notice.
