@@ -1,3 +1,18 @@
+import { API_BASE } from "../lib/constants.js";
+import { buildFileName } from "../lib/filename.js";
+import { buildGpx, normalizeTrackPoints } from "../lib/gpx.js";
+import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
+import {
+  buildReferenceFromTourId as buildReference,
+  extractDiscoverTourId,
+  isListPath,
+  parseCoordinatesUrl,
+  parseTourIdInput,
+  readPageTour as readPageTourAt,
+  toAbsoluteUrl,
+  withShareToken
+} from "../lib/tour-ref.js";
+
 (() => {
   const WIDGET_ID = "komoot-gpx-export-widget";
   const HEADER_ID = "komoot-gpx-export-header";
@@ -29,13 +44,7 @@
   const WIDGET_MARGIN_PX = 8;
   const STYLES_TIMEOUT_MS = 2000;
   const MAX_HISTORY = 100;
-  const FOCUSED_TOUR_PARAM = "focusedTour";
-  // Private tours shared by link carry this token; the API needs it too.
-  const SHARE_TOKEN_PARAM = "share_token";
   const URL_POLL_INTERVAL_MS = 500;
-  const API_VERSION = "v007";
-  const DISCOVERY_PATTERN = new RegExp(`https://api\\.komoot\\.de/${API_VERSION}/([^"'\\\\\\s<]+)/(\\d+)/coordinates(?:\\?[^"'\\\\\\s<>]*)?`, "i");
-  const DISCOVER_TOUR_PATTERN = new RegExp(`/api/${API_VERSION}/discover_tours/(e?\\d+)/?(?:[?#]|$)`, "i");
   const MAX_TRACKS = 40;
   const MAX_DISCOVERED_CACHE = 200;
   // Lists persisted in storage.local: state[name] <-> storage key.
@@ -158,84 +167,6 @@
   }
 
   /**
-   * Returns the tour currently open according to the page URL:
-   * - the `focusedTour` query parameter of discover pages (desktop layout);
-   * - `/smarttour/<id>/…` pages (opened from lists on narrow screens);
-   * - `/tour/<id>` pages (regular tours).
-   * List pages without any of these have no open tour.
-   * A `share_token` parameter (private tours shared by link) is kept along.
-   * @returns {{rawId: string, kind: "discover"|"tour", shareToken: string|null}|null} The open tour, or null.
-   */
-  function readPageTour() {
-    let url;
-    try {
-      url = new URL(location.href);
-    } catch (_error) {
-      return null;
-    }
-
-    const shareToken = readShareToken(url);
-
-    const focused = url.searchParams.get(FOCUSED_TOUR_PARAM);
-    if (focused && /^e?\d+$/i.test(focused)) {
-      return { rawId: focused.toLowerCase(), kind: "discover", shareToken };
-    }
-
-    const smartTour = url.pathname.match(/\/smarttour\/(e?\d+)(?:[/?#]|$)/i);
-    if (smartTour) {
-      return { rawId: smartTour[1].toLowerCase(), kind: "discover", shareToken };
-    }
-
-    const tour = url.pathname.match(/\/tour\/(e?\d+)(?:[/?#]|$)/i);
-    if (tour) {
-      const rawId = tour[1].toLowerCase();
-      return { rawId, kind: rawId.startsWith("e") ? "discover" : "tour", shareToken };
-    }
-
-    return null;
-  }
-
-  /**
-   * Reads the share token of a private tour shared by link.
-   * @param {URL} url - A Komoot page URL.
-   * @returns {string|null} The token, or null when absent or malformed.
-   */
-  function readShareToken(url) {
-    const token = url.searchParams.get(SHARE_TOKEN_PARAM);
-    return token && /^[A-Za-z0-9_-]+$/.test(token) ? token : null;
-  }
-
-  /**
-   * Adds the share token to a Komoot API URL, so that private tours shared
-   * by link can be read without being logged in.
-   * @param {string|null} url - The API URL.
-   * @param {string|null} shareToken - The token, if any.
-   * @returns {string|null} The URL with the token, or the URL unchanged.
-   */
-  function withShareToken(url, shareToken) {
-    if (!url || !shareToken) {
-      return url;
-    }
-
-    try {
-      const parsed = new URL(url);
-      parsed.searchParams.set(SHARE_TOKEN_PARAM, shareToken);
-      return parsed.href;
-    } catch (_error) {
-      return url;
-    }
-  }
-
-  /**
-   * Tells whether the page is a discover list/map, where inline data and
-   * network responses describe many tours rather than one open tour.
-   * @returns {boolean} True on /discover/ pages.
-   */
-  function isListPage() {
-    return /\/discover(?:[/?#]|$)/i.test(location.pathname);
-  }
-
-  /**
    * Activates the tour currently open according to the URL, recording it in
    * the history and resolving its name if still unknown.
    * @param {{rawId: string, kind: "discover"|"tour"}} pageTour - The open tour.
@@ -259,53 +190,6 @@
     logDebug("focused-tour:selected", { focusedTour, coordinatesUrl: result.track.coordinatesUrl });
     setStatus(t("statusSelected", describeTrack(result.track)), "success");
     ensureTrackName(result.track);
-  }
-
-  /**
-   * Builds a track reference from a Komoot tour id.
-   *
-   * Discover ids (the `focusedTour` URL parameter) come in two flavours:
-   * - "e984826729": editorial tour, coordinates under /tours/984826729/;
-   * - "37406527": smart tour, coordinates under /smart_tours/37406527/.
-   * Their metadata (name) is always available at /discover_tours/<id>.
-   * Regular tours (komoot.com/tour/123) use /tours/123/ for both.
-   *
-   * @param {string} rawId - The tour id, optionally prefixed with "e".
-   * @param {"discover"|"tour"} [kind="discover"] - How to interpret a numeric id.
-   * @param {string|null} [shareToken=null] - Share token of a private tour shared by link.
-   * @returns {Object|null} A track reference, or null for unknown id formats.
-   */
-  function buildReferenceFromTourId(rawId, kind = "discover", shareToken = null) {
-    const text = String(rawId).trim().toLowerCase();
-    const match = text.match(/^(e?)(\d+)$/);
-    if (!match) {
-      return null;
-    }
-
-    const isEditorial = match[1] === "e";
-    const tourId = match[2];
-    const apiBase = `https://api.komoot.de/${API_VERSION}`;
-
-    if (kind === "tour" && !isEditorial) {
-      return {
-        coordinatesUrl: withShareToken(`${apiBase}/tours/${tourId}/coordinates`, shareToken),
-        metadataUrl: withShareToken(`${apiBase}/tours/${tourId}/`, shareToken),
-        resourceName: "tours",
-        tourId,
-        name: "",
-        pageUrl: location.href
-      };
-    }
-
-    const resourceName = isEditorial ? "tours" : "smart_tours";
-    return {
-      coordinatesUrl: withShareToken(`${apiBase}/${resourceName}/${tourId}/coordinates`, shareToken),
-      metadataUrl: withShareToken(`${apiBase}/discover_tours/${text}`, shareToken),
-      resourceName,
-      tourId,
-      name: "",
-      pageUrl: location.href
-    };
   }
 
   /**
@@ -1121,52 +1005,6 @@
   }
 
   /**
-   * Turns user input into the tour ids to try, in order:
-   * - "e984826729" or ?focusedTour=…: a discover tour;
-   * - ".../tour/984826729": a regular tour;
-   * - a bare "984826729": ambiguous, so first a regular tour, then a smart tour.
-   * Links of private tours keep their `share_token`.
-   * @param {string} value - The raw input.
-   * @returns {Array<{rawId: string, kind: "discover"|"tour", shareToken?: string|null}>} Candidates (empty if invalid).
-   */
-  function parseTourIdInput(value) {
-    const text = String(value || "").trim();
-    if (!text) {
-      return [];
-    }
-
-    const idPattern = /^e?\d+$/i;
-    if (idPattern.test(text)) {
-      return /^e/i.test(text)
-        ? [{ rawId: text, kind: "discover" }]
-        : [{ rawId: text, kind: "tour" }, { rawId: text, kind: "discover" }];
-    }
-
-    try {
-      const url = new URL(text);
-      const shareToken = readShareToken(url);
-      const focused = url.searchParams.get(FOCUSED_TOUR_PARAM);
-      if (focused && idPattern.test(focused)) {
-        return [{ rawId: focused, kind: "discover", shareToken }];
-      }
-
-      const tourMatch = url.pathname.match(/\/tours?\/(e?\d+)(?:[/?#]|$)/i);
-      if (tourMatch) {
-        return [{ rawId: tourMatch[1], kind: /^e/i.test(tourMatch[1]) ? "discover" : "tour", shareToken }];
-      }
-
-      const discoverMatch = url.pathname.match(/\/(?:smarttour|discover_tours)\/(e?\d+)(?:[/?#]|$)/i);
-      if (discoverMatch) {
-        return [{ rawId: discoverMatch[1], kind: "discover", shareToken }];
-      }
-    } catch (_error) {
-      // Not a URL: fall through.
-    }
-
-    return [];
-  }
-
-  /**
    * Tries each candidate reference in order and returns the first one whose
    * track can be loaded. When none works, the most useful error is thrown
    * ("private" wins over "not found").
@@ -1420,8 +1258,6 @@
     registerTrack({ ...reference, name: rawName }, { makeActive: true, addToList: false });
   }
 
-
-
   /**
    * Parses a discover-tour API response, extracts the coordinates link and tour
    * metadata, and registers the track as active.
@@ -1471,8 +1307,8 @@
     });
 
     const metadataUrl = discoverId
-      ? `https://api.komoot.de/${API_VERSION}/discover_tours/${discoverId.toLowerCase()}`
-      : (tourId ? `https://api.komoot.de/${API_VERSION}/${resourceName}/${tourId}/` : null);
+      ? `${API_BASE}/discover_tours/${discoverId.toLowerCase()}`
+      : (tourId ? `${API_BASE}/${resourceName}/${tourId}/` : null);
     const reference = {
       coordinatesUrl,
       metadataUrl,
@@ -1500,88 +1336,6 @@
       logDebug("track:active-updated", { label: describeTrack(result.track), coordinatesUrl: result.track.coordinatesUrl });
       setStatus(t("statusSelected", describeTrack(result.track)), "success");
     }
-  }
-
-  /**
-   * Resolves a relative or absolute URL string against the current page location.
-   * @param {string} url - The URL to resolve.
-   * @returns {string|null} The resolved absolute URL, or null on failure.
-   */
-  function toAbsoluteUrl(url) {
-    if (typeof url !== "string" || !url.trim()) {
-      return null;
-    }
-
-    try {
-      return new URL(url, location.href).href;
-    } catch (_error) {
-      return null;
-    }
-  }
-
-  /**
-   * Extracts the tour identifier from a discover-tour API URL.
-   * Uses pathname parsing first, then falls back to regex matching.
-   * @param {string} url - The URL to extract the tour ID from.
-   * @returns {string|null} The tour ID, or null if the URL does not match.
-   */
-  function extractDiscoverTourId(url) {
-    const normalized = toAbsoluteUrl(url);
-    if (!normalized) {
-      return null;
-    }
-
-    try {
-      const parsedUrl = new URL(normalized);
-      const pathMatch = parsedUrl.pathname.match(new RegExp(`^/api/${API_VERSION}/discover_tours/(e?\\d+)/?$`, "i"));
-      if (pathMatch?.[1]) {
-        logDebug("url:discover-tour-match", {
-          normalized,
-          pathname: parsedUrl.pathname,
-          search: parsedUrl.search,
-          tourId: pathMatch[1],
-          source: "pathname"
-        });
-        return pathMatch[1];
-      }
-    } catch (_error) {
-      // Keep regex fallback below when URL parsing fails unexpectedly.
-    }
-
-    const match = normalized.match(DISCOVER_TOUR_PATTERN);
-    if (match?.[1]) {
-      logDebug("url:discover-tour-match", {
-        normalized,
-        tourId: match[1],
-        source: "regex"
-      });
-    }
-
-    return match?.[1] || null;
-  }
-
-  /**
-   * Parses a Komoot coordinates API URL to extract the resource name, tour ID,
-   * and full coordinates URL.
-   * @param {string} url - The coordinates URL (absolute or relative).
-   * @returns {{coordinatesUrl: string, resourceName: string|null, tourId: string|null}|null}
-   */
-  function parseCoordinatesUrl(url) {
-    const absolute = toAbsoluteUrl(url);
-    if (!absolute) {
-      return null;
-    }
-
-    const match = absolute.match(DISCOVERY_PATTERN);
-    if (!match) {
-      return { coordinatesUrl: absolute, resourceName: null, tourId: null };
-    }
-
-    return {
-      coordinatesUrl: match[0],
-      resourceName: match[1],
-      tourId: match[2]
-    };
   }
 
   /**
@@ -2153,115 +1907,71 @@
   }
 
   /**
-   * Scans all inline <script> elements on the page for a Komoot coordinates
-   * API URL matching DISCOVERY_PATTERN. Returns the first matching endpoint
-   * or null if none found.
+   * Returns the text of every inline script of the page.
+   * @returns {Array<string>} Script sources.
+   */
+  function pageScriptSources() {
+    return Array.from(document.scripts, (script) => script.textContent || "");
+  }
+
+  /**
+   * Returns the tour open according to the current page URL.
+   * @returns {{rawId: string, kind: "discover"|"tour", shareToken: string|null}|null} The open tour, or null.
+   */
+  function readPageTour() {
+    return readPageTourAt(location.href);
+  }
+
+  /**
+   * Tells whether the current page is a discover list/map.
+   * @returns {boolean} True on /discover/ pages.
+   */
+  function isListPage() {
+    return isListPath(location.pathname);
+  }
+
+  /**
+   * Builds a track reference from a Komoot tour id, from the current page.
+   * @param {string} rawId - The tour id, optionally prefixed with "e".
+   * @param {"discover"|"tour"} [kind="discover"] - How to interpret a numeric id.
+   * @param {string|null} [shareToken=null] - Share token of a private tour shared by link.
+   * @returns {Object|null} A track reference, or null for unknown id formats.
+   */
+  function buildReferenceFromTourId(rawId, kind = "discover", shareToken = null) {
+    return buildReference(rawId, kind, shareToken, location.href);
+  }
+
+  /**
+   * Looks in the inline scripts of the page for the coordinates URL of a
+   * track (only real tracks: highlights also expose /coordinates, but as a
+   * single point, which cannot become a GPX track).
    * @returns {{coordinatesUrl: string, metadataUrl: string, resourceName: string, tourId: string, name: string, pageUrl: string}|null}
    */
   function discoverTourEndpoints() {
-    const sources = [];
-
-    for (const script of document.scripts) {
-      if (script.textContent) {
-        sources.push(script.textContent);
-      }
+    const found = findCoordinatesUrl(pageScriptSources());
+    if (!found) {
+      return null;
     }
 
-    // Only real tracks: highlights, for example, also expose /coordinates but
-    // as a single point, which cannot become a GPX track.
-    const trackResources = new Set(["tours", "smart_tours"]);
-    const pattern = new RegExp(DISCOVERY_PATTERN.source, "gi");
-
-    for (const source of sources) {
-      const normalized = source.replace(/\\\//g, "/");
-      let match;
-      pattern.lastIndex = 0;
-      while ((match = pattern.exec(normalized)) && !trackResources.has(match[1].toLowerCase())) {
-        // Skip non-track resources.
-      }
-
-      if (!match) {
-        continue;
-      }
-
-      const shareToken = readPageTour()?.shareToken || null;
-      const coordinatesUrl = withShareToken(match[0], shareToken);
-      const resourceName = match[1];
-      const tourId = match[2];
-
-      return {
-        coordinatesUrl,
-        metadataUrl: withShareToken(`https://api.komoot.de/${API_VERSION}/${resourceName}/${tourId}/`, shareToken),
-        resourceName,
-        tourId,
-        name: "",
-        pageUrl: location.href
-      };
-    }
-
-    return null;
+    const shareToken = readPageTour()?.shareToken || null;
+    return {
+      coordinatesUrl: withShareToken(found.coordinatesUrl, shareToken),
+      metadataUrl: withShareToken(`${API_BASE}/${found.resourceName}/${found.tourId}/`, shareToken),
+      resourceName: found.resourceName,
+      tourId: found.tourId,
+      name: "",
+      pageUrl: location.href
+    };
   }
 
   /**
    * Reads a tour embedded in the page HTML by Komoot, through
    * `kmtBoot.setProps("<json>")`, at `page._embedded.tour`.
    * @param {string|null} tourId - The numeric tour id the data must belong to.
-   * @returns {{items: Array<Object>, name: string}|null} The coordinates and name, or null.
+   * @returns {{items: Array<Object>, name: string, tour: Object}|null} The coordinates and name, or null.
    */
   function readInlineTour(tourId) {
-    if (!tourId) {
-      return null;
-    }
-
-    const marker = "kmtBoot.setProps(";
-    for (const script of document.scripts) {
-      const source = script.textContent || "";
-      const start = source.indexOf(marker);
-      if (start < 0) {
-        continue;
-      }
-
-      const literal = readStringLiteral(source, start + marker.length);
-      if (!literal) {
-        continue;
-      }
-
-      try {
-        const props = JSON.parse(JSON.parse(literal));
-        const tour = props?.page?._embedded?.tour;
-        const items = tour?._embedded?.coordinates?.items;
-        if (String(tour?.id) === String(tourId) && Array.isArray(items)) {
-          return { items, name: typeof tour.name === "string" ? tour.name.trim() : "" };
-        }
-      } catch (_error) {
-        logDebug("inline-tour:parse-failed", { tourId });
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * Extracts a double-quoted string literal (quotes included) starting at
-   * the given index, without a regex: the literal can be megabytes long.
-   * @param {string} source - The script source.
-   * @param {number} index - Index of the opening quote.
-   * @returns {string|null} The literal, or null if there is none.
-   */
-  function readStringLiteral(source, index) {
-    if (source[index] !== '"') {
-      return null;
-    }
-
-    for (let i = index + 1; i < source.length; i += 1) {
-      if (source[i] === "\\") {
-        i += 1;
-      } else if (source[i] === '"') {
-        return source.slice(index, i + 1);
-      }
-    }
-
-    return null;
+    return findInlineTour(pageScriptSources(), tourId);
   }
 
   /**
@@ -2278,120 +1988,6 @@
     }
 
     return response.json();
-  }
-
-  /**
-   * Converts raw coordinate items from the Komoot API into normalized track points
-   * with latitude, longitude, optional elevation, and optional ISO timestamp.
-   * Filters out items with invalid lat/lng values.
-   * @param {Array<Object>} items - Raw coordinate items from the API response.
-   * @returns {Array<{lat: number, lng: number, ele: number|null, time: string|null}>}
-   */
-  function normalizeTrackPoints(items) {
-    return items
-      .map((item) => {
-        const lat = Number(item?.lat);
-        const lng = Number(item?.lng);
-        const ele = Number.isFinite(Number(item?.alt)) ? Number(item.alt) : null;
-        const time = toIsoTime(item?.t);
-
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-          return null;
-        }
-
-        return { lat, lng, ele, time };
-      })
-      .filter(Boolean);
-  }
-
-  /**
-   * Converts a numeric timestamp (seconds or milliseconds) to an ISO 8601 string.
-   * Handles both Unix seconds (>1e9) and milliseconds (>1e11) formats.
-   * @param {*} value - The timestamp value to convert.
-   * @returns {string|null} The ISO date string, or null if the value is not a valid timestamp.
-   */
-  function toIsoTime(value) {
-    const numericValue = Number(value);
-    if (!Number.isFinite(numericValue) || numericValue <= 0) {
-      return null;
-    }
-
-    let milliseconds;
-    if (numericValue > 100000000000) {
-      milliseconds = numericValue;
-    } else if (numericValue > 1000000000) {
-      milliseconds = numericValue * 1000;
-    } else {
-      return null;
-    }
-
-    const date = new Date(milliseconds);
-    if (Number.isNaN(date.getTime())) {
-      return null;
-    }
-
-    return date.toISOString();
-  }
-
-  /**
-   * Sanitizes a track name into a safe filename with a .gpx extension.
-   * Strips invalid filesystem characters and truncates to 251 characters.
-   * @param {string} name - The raw track name.
-   * @returns {string} The sanitized filename ending in .gpx.
-   */
-  function buildFileName(name) {
-    const sanitized = name
-      .replace(/[\\/:*?"<>|]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    const baseName = sanitized || "komoot-tour";
-    return `${baseName.slice(0, 251)}.gpx`;
-  }
-
-  /**
-   * Builds a GPX 1.1 XML string from a track name, an array of track points,
-   * and an optional source URL for the metadata link.
-   * @param {Object} params
-   * @param {string} params.name - The track/route name.
-   * @param {Array<{lat: number, lng: number, ele: number|null, time: string|null}>} params.trackPoints - Ordered track points.
-   * @param {string} params.sourceUrl - The originating Komoot page URL.
-   * @returns {string} The complete GPX XML document as a string.
-   */
-  function buildGpx({ name, trackPoints, sourceUrl }) {
-    const metadataName = escapeXml(name);
-    const escapedSourceUrl = escapeXml(sourceUrl);
-
-    const segments = trackPoints
-      .map((point) => {
-        const ele = point.ele == null ? "" : `<ele>${point.ele}</ele>`;
-        const time = point.time == null ? "" : `<time>${point.time}</time>`;
-
-        return `<trkpt lat="${point.lat}" lon="${point.lng}">${ele}${time}</trkpt>`;
-      })
-      .join("");
-
-    return [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<gpx version="1.1" creator="Komoot GPX Export" xmlns="http://www.topografix.com/GPX/1/1">',
-      `<metadata><name>${metadataName}</name><link href="${escapedSourceUrl}" /></metadata>`,
-      `<trk><name>${metadataName}</name><trkseg>${segments}</trkseg></trk>`,
-      '</gpx>'
-    ].join("");
-  }
-
-  /**
-   * Escapes special XML characters (&, <, >, ", ') in a string.
-   * @param {*} value - The value to escape (coerced to string).
-   * @returns {string} The XML-safe string.
-   */
-  function escapeXml(value) {
-    return String(value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\"/g, "&quot;")
-      .replace(/'/g, "&apos;");
   }
 
   /**

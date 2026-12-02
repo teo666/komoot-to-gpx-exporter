@@ -13,7 +13,7 @@ Modern web applications like Komoot execute their logic in the **Main World** (t
 - **Decision**: To intercept network requests made by Komoot (fetch/XHR), we use a dual-interceptor approach.
 - **Implementation**:
   - `page-hook.js`: Injected into the Main World to monkey-patch `window.fetch` and `window.XMLHttpRequest`. It intercepts responses from Komoot's discovery APIs.
-  - `content.js`: Acts as the orchestrator. It receives data from `page-hook.js` via a secure `window.postMessage` bridge.
+  - `content.js` (built from `src/content/index.js` and `src/lib/`): Acts as the orchestrator. It receives data from `page-hook.js` via a secure `window.postMessage` bridge.
 
 ### 2. UI Isolation (Shadow DOM)
 
@@ -67,6 +67,14 @@ sequenceDiagram
 - **Security**: Uses `window.postMessage(data, window.location.origin)` to ensure data is only sent back to the extension on the same origin.
 
 ### `content.js` (The Orchestrator)
+
+Source: `src/content/index.js` (state, UI, discovery flow, downloads) plus the pure modules of `src/lib/`, bundled by esbuild into one IIFE:
+
+- `constants.js`: API version and base URL, URL parameters, URL patterns.
+- `tour-ref.js`: page URL → open tour, user input → tour ids, tour id → API references (coordinates and metadata), coordinates/discover URL parsing, share tokens.
+- `gpx.js`: track point normalization and GPX generation.
+- `filename.js`: download file names.
+- `inline-data.js`: coordinates links and `kmtBoot.setProps` props embedded in the page HTML.
 
 - **UI Logic**: Renders one floating widget (bottom-left by default). The header shows the title, the saved-tracks badge and the status line, and is the drag handle: a click/tap toggles collapse, a movement over `DRAG_THRESHOLD_PX` drags it (Pointer Events, so mouse, pen and touch behave the same; `touch-action: none` on the header avoids page scrolling while dragging). The body holds "Add Trace", "+ ID" and the Saved/History tabs. The widget is anchored by `left`/`bottom` so expanding grows upwards, and it is clamped to the viewport on drag, resize, collapse and any size change (`ResizeObserver`). Collapsed state, position and active tab are stored in `storage.local` (key `komootGpxUi`); the widget stays hidden until the stylesheet and these preferences are loaded, to avoid a visible jump.
 - **GPX Logic**:

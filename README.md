@@ -23,15 +23,20 @@ scripts/
   build.mjs         builds dist/<target> and the store zips
   generate-icons.mjs
 src/
-  content.js        widget, track discovery, GPX generation
+  content/index.js  content script: widget, track discovery, downloads
+  lib/              pure modules (Komoot URLs, GPX, file names, inline page data)
   content.css       widget styles (loaded into a Shadow DOM)
   page-hook.js      fetch/XHR interception in the page context
   background.js     downloads through the browser downloads API
   _locales/         UI translations
+test/
+  e2e/              end-to-end tests of the built extension on komoot.com
 icons/              extension icons
 store/              store listing texts, screenshots and their generator
 docs/               improvement plan and design notes
 ```
+
+`src/content/index.js` and `src/lib/` are ES modules, bundled by [esbuild](https://esbuild.github.io) into a single classic `content.js` (MV3 content scripts cannot be modules). The bundle is not minified, so store reviewers can read it. The other files of `src/` are copied as they are.
 
 ## Development
 
@@ -49,6 +54,24 @@ The build creates:
 
 - `dist/chrome` and `dist/firefox`: unpacked extensions, to load during development
 - `dist/komoot-gpx-chrome-<version>.zip` and `dist/komoot-gpx-firefox-<version>.zip`: packages to upload to the Chrome Web Store and AMO, with `manifest.json` at the archive root and the version read from the manifest
+
+### End-to-end tests
+
+The e2e tests load `dist/chrome` into Playwright's Chromium and drive the widget on the live komoot.com site (network access required):
+
+```bash
+pnpm exec playwright install chromium
+```
+
+```bash
+pnpm build && pnpm test:e2e
+```
+
+Set `HEADED=1` to watch the browser.
+
+### Store submission
+
+AMO asks for the source code of bundled extensions. The build is reproducible from this repository with `pnpm install --frozen-lockfile && pnpm build`; mention it in the reviewer notes.
 
 The version is kept in three places, which must match: `package.json`, `manifests/chrome.json` and `manifests/firefox.json`.
 
