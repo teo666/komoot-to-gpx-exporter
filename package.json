@@ -9,9 +9,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/**/*.test.mjs\""
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.1",
     "sharp": "^0.34.5",
     "web-ext": "^10.3.0"
   }

@@ -1,0 +1,87 @@
+// End-to-end tests against the live komoot.com site (network required).
+// Run with `pnpm build && pnpm test:e2e` (HEADED=1 to watch).
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import {
+  TOURS,
+  expandWidget,
+  launchWithExtension,
+  openKomoot,
+  waitForDownloads,
+  waitForStatus,
+  widget
+} from "./extension.mjs";
+
+/**
+ * Like assert.match, without dumping a whole GPX file on failure.
+ * @param {string} text
+ * @param {RegExp} pattern
+ */
+function assertContains(text, pattern) {
+  assert.ok(pattern.test(text), `${pattern} not found in: ${text.slice(0, 400)}…`);
+}
+
+describe("widget on komoot.com", () => {
+  let browser;
+  const seen = new Set();
+
+  before(async () => {
+    browser = await launchWithExtension();
+  });
+
+  after(async () => {
+    await browser?.close();
+  });
+
+  test("detects the open tour and records it in the history", async () => {
+    const page = await openKomoot(browser.context, TOURS.planned.url);
+    await waitForStatus(page, /Lucca/);
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-tab-history").click();
+    await widget(page, "#komoot-gpx-export-history-list li").first().waitFor();
+    const title = await widget(page, "#komoot-gpx-export-history-list .komoot-gpx-export-track-title").first().textContent();
+    assert.match(title, /Lucca/);
+  });
+
+  test("adds the tour to the saved list and downloads a GPX", async () => {
+    const page = browser.context.pages()[0];
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    await widget(page, "#komoot-gpx-export-button").click();
+    await widget(page, "#komoot-gpx-export-track-list li").first().waitFor();
+    await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-download").first().click();
+
+    const [download] = await waitForDownloads(browser.downloadsDir, seen);
+    assertContains(download.text, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+    assertContains(download.text, /<gpx version="1\.1"/);
+    // The API translates names into the browser language (en-US here).
+    assertContains(download.text, /<trk><name>[^<]*Lucca[^<]*<\/name>/);
+    const points = download.text.match(/<trkpt /g) || [];
+    assert.ok(points.length > 1000, `expected many track points, got ${points.length}`);
+    await waitForStatus(page, /\.gpx/);
+  });
+
+  test("adds a smart tour by ID", async () => {
+    const page = browser.context.pages()[0];
+    await widget(page, "#komoot-gpx-export-by-id").click();
+    await widget(page, "#komoot-gpx-export-modal-input").fill(TOURS.smart.id);
+    await widget(page, "#komoot-gpx-export-modal-submit").click();
+    await page.waitForFunction(() => {
+      const list = document.getElementById("komoot-gpx-export-host")?.shadowRoot?.getElementById("komoot-gpx-export-track-list");
+      return list && list.children.length >= 2;
+    }, null, { timeout: 20000 });
+    const titles = await widget(page, "#komoot-gpx-export-track-list .komoot-gpx-export-track-title").allTextContents();
+    assert.ok(titles.some((title) => /Pirano|Portorož/.test(title)), titles.join(" | "));
+  });
+
+  test("keeps the saved list after a reload", async () => {
+    const page = browser.context.pages()[0];
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await widget(page, "#komoot-gpx-export-widget[data-ready='true']").waitFor({ timeout: 20000 });
+    await expandWidget(page);
+    await widget(page, "#komoot-gpx-export-tab-saved").click();
+    await page.waitForFunction(() => {
+      const list = document.getElementById("komoot-gpx-export-host")?.shadowRoot?.getElementById("komoot-gpx-export-track-list");
+      return list && list.children.length >= 2;
+    }, null, { timeout: 20000 });
+  });
+});
