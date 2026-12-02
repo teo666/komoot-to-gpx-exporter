@@ -278,5 +278,9 @@
   "settingTimesHint": {
     "message": "Fügt geplanten Touren die von Komoot geschätzten Zeiten hinzu. Manche Apps behandeln die Datei dann als absolvierte Aktivität. Aufgezeichnete Touren behalten immer ihre echten Zeiten.",
     "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Höhenprofil: $1–$2 m",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
   }
 }

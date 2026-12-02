@@ -4,7 +4,8 @@ import { GPX_MIME, buildGpx } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
 import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
 import { fetchTimelineItems, timelineUrl, timelineWaypoints } from "../lib/timeline.js";
-import { buildTourModel, normalizeTrackPoints } from "../lib/tour.js";
+import { buildElevationProfile, profilePaths } from "../lib/profile.js";
+import { buildTourModel, normalizeTrackPoints, readTourStats } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
   extractDiscoverTourId,
@@ -55,6 +56,8 @@ import {
   const URL_FALLBACK_POLL_MS = 5000;
   const MAX_TRACKS = 40;
   const MAX_DISCOVERED_CACHE = 200;
+  const MAX_CONCURRENT_LOOKUPS = 3;
+  const MAX_CACHED_PROFILES = 30;
   // Lists persisted in storage.local: state[name] <-> storage key.
   const PERSISTED_LISTS = {
     history: { key: HISTORY_STORAGE_KEY, max: MAX_HISTORY },
@@ -87,6 +90,11 @@ import {
     stylesReady: Promise.resolve(),
     shadowRoot: null,
     pendingNameLookups: new Set(),
+    lookedUp: new Set(),
+    lookupQueue: [],
+    activeLookups: 0,
+    profiles: new Map(),
+    pendingProfiles: new Set(),
     contextLost: false,
     contextLostMessage: "",
     discoveredTours: new Map(),
@@ -220,7 +228,7 @@ import {
 
     logDebug("focused-tour:selected", { focusedTour, coordinatesUrl: result.track.coordinatesUrl });
     setStatus(t("statusSelected", describeTrack(result.track)), "success");
-    ensureTrackName(result.track);
+    ensureTrackDetails(result.track);
   }
 
   /**
@@ -239,39 +247,71 @@ import {
   }
 
   /**
-   * Fetches the tour metadata in the background to fill in a missing name,
-   * so that history entries are readable. Runs at most once per track.
+   * Fetches the tour metadata in the background to fill in a missing name
+   * or missing statistics, so that list entries are readable. Lookups are
+   * queued (at most MAX_CONCURRENT_LOOKUPS at a time) and run at most once
+   * per track and page load.
    * @param {Object} track - The registered track.
    */
-  function ensureTrackName(track) {
-    if (!track || track.name || !track.metadataUrl || state.pendingNameLookups.has(track.coordinatesUrl)) {
+  function ensureTrackDetails(track) {
+    if (!track?.metadataUrl || (track.name && track.stats)) {
       return;
     }
 
-    state.pendingNameLookups.add(track.coordinatesUrl);
-    fetchJson(track.metadataUrl)
-      .then((metadata) => {
-        const name = typeof metadata?.name === "string" ? metadata.name.trim() : "";
-        if (!name) {
-          return;
-        }
+    const key = track.coordinatesUrl;
+    if (state.pendingNameLookups.has(key) || state.lookedUp.has(key)) {
+      return;
+    }
 
-        const isActive = state.endpoints?.coordinatesUrl === track.coordinatesUrl;
-        registerTrack({ ...track, name }, { makeActive: false });
-        if (isActive) {
-          setStatus(t("statusSelected", name), "success");
-        }
-      })
-      .catch((error) => {
-        logDebug("track:name-lookup-failed", {
-          coordinatesUrl: track.coordinatesUrl,
-          message: error instanceof Error ? error.message : String(error)
-        });
-      })
-      .finally(() => {
-        state.pendingNameLookups.delete(track.coordinatesUrl);
-      });
+    state.pendingNameLookups.add(key);
+    state.lookupQueue.push(track);
+    pumpLookups();
   }
+
+  /**
+   * Runs queued metadata lookups while below the concurrency limit.
+   */
+  function pumpLookups() {
+    while (state.activeLookups < MAX_CONCURRENT_LOOKUPS && state.lookupQueue.length > 0) {
+      const track = state.lookupQueue.shift();
+      state.activeLookups += 1;
+      lookUpTrackDetails(track).finally(() => {
+        state.activeLookups -= 1;
+        // Once per page load, whatever the outcome (no retry loops).
+        state.lookedUp.add(track.coordinatesUrl);
+        state.pendingNameLookups.delete(track.coordinatesUrl);
+        pumpLookups();
+      });
+    }
+  }
+
+  /**
+   * Fetches the metadata of one track and stores its name and statistics.
+   * @param {Object} track - The track.
+   */
+  async function lookUpTrackDetails(track) {
+    try {
+      const metadata = await fetchJson(track.metadataUrl);
+      const name = typeof metadata?.name === "string" ? metadata.name.trim() : "";
+      const stats = readTourStats(metadata);
+      if (!name && !stats) {
+        return;
+      }
+
+      const isActive = state.endpoints?.coordinatesUrl === track.coordinatesUrl;
+      const hadName = !!track.name;
+      registerTrack({ ...track, name: track.name || name, stats: stats || track.stats || null }, { makeActive: false });
+      if (isActive && !hadName && name) {
+        setStatus(t("statusSelected", name), "success");
+      }
+    } catch (error) {
+      logDebug("track:details-lookup-failed", {
+        coordinatesUrl: track.coordinatesUrl,
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
 
   /**
    * Returns a human-readable label for a track.
@@ -1039,13 +1079,13 @@ import {
     setModalBusy(true);
 
     try {
-      const { reference, name } = await resolveFirstAvailableTour(references);
-      const result = registerTrack({ ...reference, name }, { makeActive: true, addToList: true, recordHistory: true });
+      const { reference, name, stats } = await resolveFirstAvailableTour(references);
+      const result = registerTrack({ ...reference, name, stats }, { makeActive: true, addToList: true, recordHistory: true });
       if (!result.track) {
         throw new Error(t("errorAddFailed"));
       }
 
-      ensureTrackName(result.track);
+      ensureTrackDetails(result.track);
       setModalOpen(false);
       setStatus(t(result.addedToList ? "statusAdded" : "statusAlreadyInList", describeTrack(result.track)), "success");
       setActiveTab("saved");
@@ -1062,14 +1102,14 @@ import {
    * track can be loaded. When none works, the most useful error is thrown
    * ("private" wins over "not found").
    * @param {Array<Object>} references - Candidate track references.
-   * @returns {Promise<{reference: Object, name: string}>} The working reference and its name.
+   * @returns {Promise<{reference: Object, name: string, stats: Object|null}>} The working reference, its name and statistics.
    */
   async function resolveFirstAvailableTour(references) {
     let bestError = null;
     for (const reference of references) {
       try {
-        const name = await verifyTour(reference);
-        return { reference, name };
+        const details = await verifyTour(reference);
+        return { reference, ...details };
       } catch (error) {
         const rank = { private: 3, network: 2, other: 1, notFound: 0 };
         if (!bestError || (rank[error?.kind] ?? 1) > (rank[bestError?.kind] ?? 1)) {
@@ -1094,9 +1134,10 @@ import {
   }
 
   /**
-   * Checks that a tour exists and has a usable track, returning its name.
+   * Checks that a tour exists and has a usable track, returning its name
+   * and statistics.
    * @param {Object} reference - Track reference built from the tour id.
-   * @returns {Promise<string>} The tour name (empty if unknown).
+   * @returns {Promise<{name: string, stats: Object|null}>} The tour name (empty if unknown) and statistics.
    * @throws {Error} With a user-facing message when the tour cannot be used.
    */
   async function verifyTour(reference) {
@@ -1135,14 +1176,17 @@ import {
     }
 
     if (!metadataResponse.ok) {
-      return "";
+      return { name: "", stats: null };
     }
 
     try {
       const metadata = await metadataResponse.json();
-      return typeof metadata?.name === "string" ? metadata.name.trim() : "";
+      return {
+        name: typeof metadata?.name === "string" ? metadata.name.trim() : "",
+        stats: readTourStats(metadata)
+      };
     } catch (_error) {
-      return "";
+      return { name: "", stats: null };
     }
   }
 
@@ -1345,7 +1389,7 @@ import {
 
     if (endpoints) {
       const result = registerTrack(endpoints, { makeActive: true, recordHistory: true });
-      ensureTrackName(result.track);
+      ensureTrackDetails(result.track);
       setStatus(t("statusTourFound"), "success");
       setBusy(false);
       return;
@@ -1506,7 +1550,7 @@ import {
       mime: GPX_MIME
     });
 
-    registerTrack({ ...reference, name: rawName }, { makeActive: true, addToList: false });
+    registerTrack({ ...reference, name: rawName, stats: readTourStats(metadataPayload) || reference.stats || null }, { makeActive: true, addToList: false });
   }
 
   /**
@@ -1566,7 +1610,8 @@ import {
       resourceName,
       tourId,
       name: trackName,
-      pageUrl: location.href
+      pageUrl: location.href,
+      stats: readTourStats(data)
     };
 
     if (discoverId) {
@@ -1617,6 +1662,7 @@ import {
       tourId: reference.tourId || known?.tourId || null,
       name: reference.name || known?.name || "",
       pageUrl: reference.pageUrl || known?.pageUrl || location.href,
+      stats: reference.stats || known?.stats || null,
       lastSeenAt: now
     };
 
@@ -1707,6 +1753,7 @@ import {
       tourId: track.tourId || previous?.tourId || null,
       name: track.name || previous?.name || "",
       pageUrl: track.pageUrl || previous?.pageUrl || null,
+      stats: track.stats || previous?.stats || null,
       seenAt: options.bump ? Date.now() : (previous?.seenAt ?? Date.now())
     };
 
@@ -1742,7 +1789,8 @@ import {
       && a.resourceName === b.resourceName
       && a.tourId === b.tourId
       && a.name === b.name
-      && a.pageUrl === b.pageUrl;
+      && a.pageUrl === b.pageUrl
+      && JSON.stringify(a.stats || null) === JSON.stringify(b.stats || null);
   }
 
   /**
@@ -2084,14 +2132,24 @@ import {
     title.title = t("selectTrackTitle");
     title.addEventListener("click", () => {
       registerTrack(track, { makeActive: true });
-      ensureTrackName(track);
+      ensureTrackDetails(track);
       setStatus(t("statusSelected", describeTrack(track)), "success");
     });
 
     const meta = document.createElement("div");
     meta.className = "komoot-gpx-export-track-meta";
-    const idLabel = track.tourId ? t("idLabel", track.tourId) : t("unknownId");
-    meta.textContent = mode === "history" && track.seenAt ? `${idLabel} \u00b7 ${formatSeenAt(track.seenAt)}` : idLabel;
+    const metaParts = [track.tourId ? t("idLabel", track.tourId) : t("unknownId")];
+    const statsLabel = formatStats(track.stats);
+    if (statsLabel) {
+      metaParts.push(statsLabel);
+    }
+
+    if (mode === "history" && track.seenAt) {
+      metaParts.push(formatSeenAt(track.seenAt));
+    }
+
+    meta.textContent = metaParts.join(" \u00b7 ");
+    ensureTrackDetails(track);
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
@@ -2136,7 +2194,111 @@ import {
     actions.append(downloadButton);
 
     item.append(title, removeButton, meta, actions);
+    if (item.dataset.active === "true") {
+      const profile = buildProfileElement(track);
+      if (profile) {
+        item.append(profile);
+      }
+    }
+
     return item;
+  }
+
+  /**
+   * Formats the statistics of a track for the list: "59,6 km · ↑555 m".
+   * @param {Object|null} stats - The stored statistics.
+   * @returns {string} The label (empty when unknown).
+   */
+  function formatStats(stats) {
+    if (!stats) {
+      return "";
+    }
+
+    const parts = [];
+    try {
+      if (stats.distance != null) {
+        const km = new Intl.NumberFormat(getUiLanguage(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(stats.distance / 1000);
+        parts.push(`${km} km`);
+      }
+    } catch (_error) {
+      parts.push(`${(stats.distance / 1000).toFixed(1)} km`);
+    }
+
+    if (stats.elevationUp != null) {
+      parts.push(`\u2191${Math.round(stats.elevationUp)} m`);
+    }
+
+    return parts.join(" \u00b7 ");
+  }
+
+  /**
+   * Builds the elevation profile of the active track, loading it first if
+   * needed (the list is re-rendered once it is ready).
+   * @param {Object} track - The active track.
+   * @returns {SVGElement|null} The profile, or null while loading or without elevation data.
+   */
+  function buildProfileElement(track) {
+    const key = track.coordinatesUrl;
+    if (!state.profiles.has(key)) {
+      loadProfile(track);
+      return null;
+    }
+
+    const profile = state.profiles.get(key);
+    if (!profile) {
+      return null;
+    }
+
+    const width = 300;
+    const height = 36;
+    const { line, area } = profilePaths(profile, width, height);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "komoot-gpx-export-track-profile");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", t("profileLabel", Math.round(profile.min), Math.round(profile.max)));
+
+    const title = document.createElementNS(ns, "title");
+    title.textContent = t("profileLabel", Math.round(profile.min), Math.round(profile.max));
+    const areaPath = document.createElementNS(ns, "path");
+    areaPath.setAttribute("d", area);
+    areaPath.setAttribute("class", "komoot-gpx-export-profile-area");
+    const linePath = document.createElementNS(ns, "path");
+    linePath.setAttribute("d", line);
+    linePath.setAttribute("class", "komoot-gpx-export-profile-line");
+    linePath.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(title, areaPath, linePath);
+    return svg;
+  }
+
+  /**
+   * Loads the coordinates of a track and caches its elevation profile.
+   * @param {Object} track - The track.
+   */
+  async function loadProfile(track) {
+    const key = track.coordinatesUrl;
+    if (state.pendingProfiles.has(key)) {
+      return;
+    }
+
+    state.pendingProfiles.add(key);
+    let profile = null;
+    try {
+      const coordinates = await fetchJson(key);
+      profile = Array.isArray(coordinates?.items) ? buildElevationProfile(normalizeTrackPoints(coordinates.items)) : null;
+    } catch (error) {
+      logDebug("profile:load-failed", { coordinatesUrl: key, message: error instanceof Error ? error.message : String(error) });
+    }
+
+    state.profiles.set(key, profile);
+    if (state.profiles.size > MAX_CACHED_PROFILES) {
+      state.profiles.delete(state.profiles.keys().next().value);
+    }
+
+    state.pendingProfiles.delete(key);
+    renderTrackList();
   }
 
   /**

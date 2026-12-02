@@ -278,5 +278,9 @@
   "settingTimesHint": {
     "message": "Ajoute aux itinéraires planifiés les horaires estimés par Komoot. Certaines applications considèrent alors le fichier comme une activité réalisée. Les itinéraires enregistrés gardent toujours leurs horaires réels.",
     "description": "Explanation of the planned-tour times setting"
+  },
+  "profileLabel": {
+    "message": "Profil altimétrique : $1–$2 m",
+    "description": "Accessible label of the elevation profile of the selected track ($1 = lowest, $2 = highest elevation in metres)"
   }
 }
