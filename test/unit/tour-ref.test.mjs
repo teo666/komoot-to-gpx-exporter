@@ -52,11 +52,12 @@ describe("readPageTour", () => {
 });
 
 describe("isListPath", () => {
-  test("discover pages are lists", () => {
+  test("discover and collection pages are lists", () => {
     assert.equal(isListPath("/discover/Lucca/@43.8,10.5/tours"), true);
     assert.equal(isListPath("/it-it/discover"), true);
     assert.equal(isListPath("/tour/1"), false);
     assert.equal(isListPath("/discovery"), false);
+    assert.equal(isListPath("/it-it/collection/2526528/slug"), true);
   });
 });
 

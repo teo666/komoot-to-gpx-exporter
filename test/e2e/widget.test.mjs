@@ -188,4 +188,23 @@ describe("widget on komoot.com", () => {
     await widget(page, "[data-setting='downloadAllMode']").selectOption("separate");
     await widget(page, "#komoot-gpx-export-settings").click();
   });
+
+  test("adds a whole collection", async () => {
+    const page = browser.context.pages()[0];
+    await navigate(page, TOURS.collection.url);
+    await expandWidget(page);
+    const before = await widget(page, "#komoot-gpx-export-track-list li").count();
+    // A collection page is a list: no tour gets selected from its inline data.
+    await waitForStatus(page, /^(?!.*(Bike|Runde|Tour )).*/);
+    await widget(page, "#komoot-gpx-export-collection").click();
+    await waitForStatus(page, /10/);
+    const after = await widget(page, "#komoot-gpx-export-track-list li").count();
+    assert.equal(after - before, 10);
+    if (process.env.SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.SCREENSHOTS}/collection.png` });
+    }
+
+    await navigate(page, TOURS.planned.url);
+    assert.equal(await widget(page, "#komoot-gpx-export-collection").isHidden(), true);
+  });
 });

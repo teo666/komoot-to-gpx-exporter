@@ -306,5 +306,33 @@
   "statusMergedPartial": {
     "message": "Eine Datei mit $1/$2 Tracks, $3 fehlgeschlagen.",
     "description": "Status after a merged Download all where some tracks failed"
+  },
+  "addCollection": {
+    "message": "+ Ganze Collection hinzufügen",
+    "description": "Button shown on collection pages"
+  },
+  "addCollectionTitle": {
+    "message": "Alle Touren dieser Collection zur Liste hinzufügen",
+    "description": "Tooltip of the add collection button"
+  },
+  "statusCollectionLoading": {
+    "message": "Collection wird geladen…",
+    "description": "While the collection is being loaded"
+  },
+  "statusCollectionAdded": {
+    "message": "$1 Touren aus der Collection hinzugefügt.",
+    "description": "After adding a collection ($1 = number of tours)"
+  },
+  "statusCollectionTruncated": {
+    "message": "Die ersten $1 von $2 Touren hinzugefügt: die Liste fasst höchstens $3.",
+    "description": "After adding part of a collection ($1 added, $2 in the collection, $3 = saved list limit)"
+  },
+  "errorCollectionPrivate": {
+    "message": "Diese Collection ist privat oder existiert nicht.",
+    "description": "The collection cannot be read"
+  },
+  "errorCollectionEmpty": {
+    "message": "Diese Collection enthält keine Touren.",
+    "description": "The collection contains no tours"
   }
 }

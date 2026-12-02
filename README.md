@@ -7,10 +7,11 @@ A Chrome and Firefox extension (desktop and Firefox for Android) that exports Ko
 - Detects the tour open on komoot.com: regular tours (`/tour/<id>`), editorial and smart tours (`focusedTour`, `/smarttour/<id>`), and private tours shared through a `share_token` link
 - One floating widget, bottom-left by default. It can be collapsed and dragged with mouse or touch, and it remembers its position, collapsed state and active tab
 - Quick-add button in the collapsed widget, to save the open tour without expanding the panel
-- **Saved** list: tracks to download one at a time or all at once. It survives page reloads and stays in sync between open Komoot tabs
+- **Saved** list (up to 100 tracks, with distance, climb and the elevation profile of the selected one): download them one at a time, all at once, or all in a single GPX file. It survives page reloads and stays in sync between open Komoot tabs
 - **History** of every track seen on Komoot, so a track stays reachable even when Komoot serves it from its cache without a new request
 - **+ ID**: add a track by typing its tour ID or pasting a Komoot link
 - GPX with real timestamps for recorded tours, a summary and link to the tour, and the highlights and points of interest as waypoints
+- **Collections**: on a Komoot collection page, add all its tours to the saved list in one click
 - **Settings** (⚙): waypoints on/off, estimated times for planned tours
 - UI in English, Italian, Spanish, German and French. It follows the browser language; the strings are in `src/_locales/<lang>/messages.json`
 - No data collection: the extension only talks to `api.komoot.de` (see [PRIVACY.md](PRIVACY.md))
