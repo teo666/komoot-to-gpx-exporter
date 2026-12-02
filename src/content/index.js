@@ -2,6 +2,7 @@ import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { GPX_MIME, buildGpx } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
+import { fetchTimelineItems, timelineUrl, timelineWaypoints } from "../lib/timeline.js";
 import { buildTourModel, normalizeTrackPoints } from "../lib/tour.js";
 import {
   buildReferenceFromTourId as buildReference,
@@ -1211,6 +1212,30 @@ import {
   }
 
   /**
+   * Loads the highlights and points of interest of a tour as waypoints.
+   * Best effort: a failure only means a file without waypoints.
+   * @param {Object|null} metadata - Tour metadata (with `_links.timeline`).
+   * @param {Object} reference - The track reference.
+   * @returns {Promise<Array<Object>>} The waypoints.
+   */
+  async function loadWaypoints(metadata, reference) {
+    const url = timelineUrl(metadata, reference.coordinatesUrl);
+    if (!url) {
+      return [];
+    }
+
+    try {
+      return timelineWaypoints(await fetchTimelineItems(url, fetchJson));
+    } catch (error) {
+      logDebug("download:timeline-failed", {
+        url,
+        message: error instanceof Error ? error.message : String(error)
+      });
+      return [];
+    }
+  }
+
+  /**
    * Name and version written as the `creator` of exported files.
    * @returns {string} e.g. "Komoot GPX Export 0.2.2".
    */
@@ -1262,6 +1287,8 @@ import {
     if (tour.points.length < 2) {
       throw new Error(t("errorNotEnoughPoints"));
     }
+
+    tour.waypoints = await loadWaypoints(metadataPayload, reference);
 
     const rawName = tour.name;
     const gpx = buildGpx([tour], { creator: getCreator() });
