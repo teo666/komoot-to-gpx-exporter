@@ -254,5 +254,29 @@
   "statusExtensionReloaded": {
     "message": "Extension mise à jour : rechargez la page pour continuer à l’utiliser.",
     "description": "Shown by an old copy of the widget after the extension was reloaded or updated"
+  },
+  "settingsButton": {
+    "message": "Paramètres d’export",
+    "description": "Tooltip and label of the settings (gear) button"
+  },
+  "settingsTitle": {
+    "message": "Paramètres d’export",
+    "description": "Heading of the settings view"
+  },
+  "settingWaypointsLabel": {
+    "message": "Highlights en waypoints",
+    "description": "Setting: add highlights and POIs as waypoints"
+  },
+  "settingWaypointsHint": {
+    "message": "Ajoute au fichier les highlights et les points d’intérêt de l’itinéraire.",
+    "description": "Explanation of the waypoints setting"
+  },
+  "settingTimesLabel": {
+    "message": "Horaires des itinéraires planifiés",
+    "description": "Setting: add estimated times to planned tours"
+  },
+  "settingTimesHint": {
+    "message": "Ajoute aux itinéraires planifiés les horaires estimés par Komoot. Certaines applications considèrent alors le fichier comme une activité réalisée. Les itinéraires enregistrés gardent toujours leurs horaires réels.",
+    "description": "Explanation of the planned-tour times setting"
   }
 }

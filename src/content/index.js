@@ -2,6 +2,7 @@ import { API_BASE } from "../lib/constants.js";
 import { buildFileName, fallbackFileName } from "../lib/filename.js";
 import { GPX_MIME, buildGpx } from "../lib/gpx.js";
 import { findCoordinatesUrl, findInlineTour } from "../lib/inline-data.js";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, sanitizeSettings } from "../lib/settings.js";
 import { fetchTimelineItems, timelineUrl, timelineWaypoints } from "../lib/timeline.js";
 import { buildTourModel, normalizeTrackPoints } from "../lib/tour.js";
 import {
@@ -35,6 +36,9 @@ import {
   const HISTORY_EMPTY_ID = "komoot-gpx-export-history-empty";
   const CLEAR_HISTORY_ID = "komoot-gpx-export-clear-history";
   const BY_ID_BUTTON_ID = "komoot-gpx-export-by-id";
+  const SETTINGS_BUTTON_ID = "komoot-gpx-export-settings";
+  const SETTINGS_VIEW_ID = "komoot-gpx-export-view-settings";
+  const TABS_ID = "komoot-gpx-export-tabs";
   const MODAL_ID = "komoot-gpx-export-modal";
   const MODAL_INPUT_ID = "komoot-gpx-export-modal-input";
   const MODAL_ERROR_ID = "komoot-gpx-export-modal-error";
@@ -86,7 +90,9 @@ import {
     contextLost: false,
     contextLostMessage: "",
     discoveredTours: new Map(),
-    pageTourKey: undefined
+    pageTourKey: undefined,
+    settings: { ...DEFAULT_SETTINGS },
+    settingsOpen: false
   };
 
   bootstrap();
@@ -101,6 +107,7 @@ import {
     state.contextLostMessage = t("statusExtensionReloaded");
     ensureUi();
     loadPersistedLists();
+    loadSettings();
     installPageNetworkBridge();
     refreshDiscovery();
     watchFocusedTour();
@@ -518,9 +525,22 @@ import {
 
     const actions = document.createElement("div");
     actions.className = "komoot-gpx-export-actions";
-    actions.append(button, byIdButton);
+    const settingsButton = document.createElement("button");
+    settingsButton.id = SETTINGS_BUTTON_ID;
+    settingsButton.type = "button";
+    settingsButton.textContent = "\u2699";
+    settingsButton.title = t("settingsButton");
+    settingsButton.setAttribute("aria-label", t("settingsButton"));
+    settingsButton.setAttribute("aria-controls", SETTINGS_VIEW_ID);
+    settingsButton.setAttribute("aria-pressed", "false");
+    settingsButton.addEventListener("click", () => {
+      setSettingsOpen(!state.settingsOpen);
+    });
+
+    actions.append(button, byIdButton, settingsButton);
 
     const tabs = document.createElement("div");
+    tabs.id = TABS_ID;
     tabs.className = "komoot-gpx-export-tabs";
     tabs.setAttribute("role", "tablist");
 
@@ -598,7 +618,7 @@ import {
     historyView.setAttribute("role", "tabpanel");
     historyView.append(historyEmpty, historyList, historyFooter);
 
-    body.append(actions, tabs, savedView, historyView);
+    body.append(actions, tabs, savedView, historyView, buildSettingsView());
     widget.append(header, body);
     shadow.append(widget, buildByIdModal());
 
@@ -1153,8 +1173,163 @@ import {
       }
 
       if (view) {
-        view.hidden = !isActive;
+        view.hidden = !isActive || state.settingsOpen;
       }
+    }
+  }
+
+  /**
+   * Shows the settings instead of the Saved/History tabs, or goes back.
+   * @param {boolean} isOpen - Whether the settings should be visible.
+   */
+  function setSettingsOpen(isOpen) {
+    state.settingsOpen = !!isOpen;
+    const button = state.shadowRoot?.getElementById(SETTINGS_BUTTON_ID);
+    const tabs = state.shadowRoot?.getElementById(TABS_ID);
+    const view = state.shadowRoot?.getElementById(SETTINGS_VIEW_ID);
+    button?.setAttribute("aria-pressed", state.settingsOpen ? "true" : "false");
+    if (tabs) {
+      tabs.hidden = state.settingsOpen;
+    }
+
+    if (view) {
+      view.hidden = !state.settingsOpen;
+    }
+
+    setActiveTab(state.activeTab, { persist: false });
+  }
+
+  /**
+   * The controls of the settings view, in display order.
+   * Checkboxes for booleans, selects for settings with `options`.
+   * @returns {Array<{key: string, label: string, hint: string, options?: Array<{value: string, label: string}>}>}
+   */
+  function settingControls() {
+    return [
+      { key: "includeWaypoints", label: t("settingWaypointsLabel"), hint: t("settingWaypointsHint") },
+      { key: "timesForPlanned", label: t("settingTimesLabel"), hint: t("settingTimesHint") }
+    ];
+  }
+
+  /**
+   * Builds the settings view (hidden until the gear button is pressed).
+   * @returns {HTMLElement} The view.
+   */
+  function buildSettingsView() {
+    const view = document.createElement("div");
+    view.id = SETTINGS_VIEW_ID;
+    view.className = "komoot-gpx-export-view komoot-gpx-export-settings";
+    view.hidden = true;
+
+    const title = document.createElement("h3");
+    title.className = "komoot-gpx-export-settings-title";
+    title.textContent = t("settingsTitle");
+    view.append(title);
+
+    for (const control of settingControls()) {
+      const row = document.createElement("label");
+      row.className = "komoot-gpx-export-setting";
+      row.dataset.kind = control.options ? "select" : "checkbox";
+
+      const text = document.createElement("span");
+      text.className = "komoot-gpx-export-setting-text";
+      const label = document.createElement("strong");
+      label.textContent = control.label;
+      const hint = document.createElement("small");
+      hint.textContent = control.hint;
+      text.append(label, hint);
+
+      if (control.options) {
+        const select = document.createElement("select");
+        select.dataset.setting = control.key;
+        for (const option of control.options) {
+          const element = document.createElement("option");
+          element.value = option.value;
+          element.textContent = option.label;
+          select.append(element);
+        }
+
+        select.addEventListener("change", () => {
+          saveSetting(control.key, select.value);
+        });
+        row.append(text, select);
+      } else {
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.dataset.setting = control.key;
+        input.addEventListener("change", () => {
+          saveSetting(control.key, input.checked);
+        });
+        row.append(input, text);
+      }
+
+      view.append(row);
+    }
+
+    return view;
+  }
+
+  /**
+   * Shows the current settings in the settings view.
+   */
+  function renderSettings() {
+    for (const control of state.shadowRoot?.querySelectorAll("[data-setting]") || []) {
+      const value = state.settings[control.dataset.setting];
+      if (control instanceof HTMLInputElement) {
+        control.checked = !!value;
+      } else if (control instanceof HTMLSelectElement) {
+        control.value = String(value);
+      }
+    }
+  }
+
+  /**
+   * Loads the export settings and keeps them in sync with other tabs and
+   * the toolbar popup.
+   */
+  async function loadSettings() {
+    const storage = getStorageArea();
+    renderSettings();
+    if (!storage) {
+      return;
+    }
+
+    extensionApi.storage.onChanged?.addListener((changes, areaName) => {
+      if (areaName === "local" && changes[SETTINGS_STORAGE_KEY]) {
+        state.settings = sanitizeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
+        renderSettings();
+      }
+    });
+
+    try {
+      const stored = await storage.get(SETTINGS_STORAGE_KEY);
+      state.settings = sanitizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
+    } catch (error) {
+      logWarn("settings:load-failed", { message: error instanceof Error ? error.message : String(error) });
+    }
+
+    renderSettings();
+  }
+
+  /**
+   * Changes one export setting and persists all of them.
+   * @param {string} key - The setting.
+   * @param {*} value - The new value.
+   */
+  function saveSetting(key, value) {
+    state.settings = sanitizeSettings({ ...state.settings, [key]: value });
+    renderSettings();
+    const storage = getStorageArea();
+    if (!storage) {
+      return;
+    }
+
+    try {
+      Promise.resolve(storage.set({ [SETTINGS_STORAGE_KEY]: state.settings })).catch((error) => {
+        logWarn("settings:save-failed", { message: error instanceof Error ? error.message : String(error) });
+      });
+    } catch (error) {
+      logWarn("settings:save-failed", { message: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -1313,13 +1488,16 @@ import {
       reference,
       items: coordinatesPayload.items,
       metadata: metadataPayload,
-      name: referenceName
+      name: referenceName,
+      options: { timesForPlanned: state.settings.timesForPlanned }
     });
     if (tour.points.length < 2) {
       throw new Error(t("errorNotEnoughPoints"));
     }
 
-    tour.waypoints = await loadWaypoints(metadataPayload, reference);
+    if (state.settings.includeWaypoints) {
+      tour.waypoints = await loadWaypoints(metadataPayload, reference);
+    }
 
     const rawName = tour.name;
     const gpx = buildGpx([tour], { creator: getCreator() });

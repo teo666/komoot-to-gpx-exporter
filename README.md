@@ -10,6 +10,8 @@ A Chrome and Firefox extension (desktop and Firefox for Android) that exports Ko
 - **Saved** list: tracks to download one at a time or all at once. It survives page reloads and stays in sync between open Komoot tabs
 - **History** of every track seen on Komoot, so a track stays reachable even when Komoot serves it from its cache without a new request
 - **+ ID**: add a track by typing its tour ID or pasting a Komoot link
+- GPX with real timestamps for recorded tours, a summary and link to the tour, and the highlights and points of interest as waypoints
+- **Settings** (⚙): waypoints on/off, estimated times for planned tours
 - UI in English, Italian, Spanish, German and French. It follows the browser language; the strings are in `src/_locales/<lang>/messages.json`
 - No data collection: the extension only talks to `api.komoot.de` (see [PRIVACY.md](PRIVACY.md))
 
