@@ -60,6 +60,9 @@ describe("widget on komoot.com", () => {
     assertContains(download.text, /creator="Komoot GPX Export \d+\.\d+\.\d+"/);
     assertContains(download.text, /<metadata><name>[^<]*Lucca[^<]*<\/name><desc>59\.6 km · ↑555 m · ↓555 m · 2:46 h<\/desc><link href="https:\/\/www\.komoot\.com\/tour\/984826729">/);
     assertContains(download.text, /<type>racebike<\/type>/);
+    // Highlights and points of interest from the timeline.
+    assertContains(download.text, /<\/metadata><wpt lat="[\d.]+" lon="[\d.]+">(<ele>[^<]*<\/ele>)?<name>Lucca<\/name><type>POI<\/type><\/wpt>/);
+    assertContains(download.text, /<type>Highlight<\/type><\/wpt>/);
     const points = download.text.match(/<trkpt /g) || [];
     assert.ok(points.length > 1000, `expected many track points, got ${points.length}`);
     await waitForStatus(page, /\.gpx/);
