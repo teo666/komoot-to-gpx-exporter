@@ -531,6 +531,20 @@ Komoot GPX Exporter est un projet indépendant, non affilié à komoot GmbH ni a
 
 ---
 
+## Release notes 0.3.1
+
+**English** (AMO "Release notes" / CWS changelog)
+
+```text
+• Fixed the toolbar popup opening as a narrow strip (Firefox) or too narrow with cut-off tracks (Chrome).
+```
+
+**Italiano**
+
+```text
+• Corretto il popup nella barra degli strumenti che si apriva come una striscia sottile (Firefox) o troppo stretto con le tracce tagliate (Chrome).
+```
+
 ## Release notes 0.3.0
 
 **English** (AMO "Release notes" / CWS changelog)
