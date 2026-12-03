@@ -1,6 +1,6 @@
 {
   "name": "komoot-gpx-extension",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Chrome and Firefox extension that exports Komoot tours as GPX files.",
   "type": "module",
